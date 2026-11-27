@@ -56,7 +56,7 @@
         lmsCommand("", ["vumeter", "config"]).then(function (resp) {
             var r = (resp && resp.data && resp.data.result) || {};
             cfg = r.material ? r : null;
-            if (cfg && meter) { meter.set({ style: cfg.material, ref: +cfg.ref, delay: +cfg.materialDelay }); }
+            if (cfg && meter) { meter.set({ style: cfg.material, ref: cfg.ref, delay: +cfg.materialDelay }); }
         }).catch(function () {
             cfg = null;
         }).then(function () {
@@ -163,10 +163,10 @@
             }
             var key = [cfg.material, cfg.ref, cfg.materialDelay].join("|");
             if (!meter) {
-                meter = VUDraw.create(canvas, { style: cfg.material, ref: +cfg.ref, delay: +cfg.materialDelay, accent: accent() });
+                meter = VUDraw.create(canvas, { style: cfg.material, ref: cfg.ref, delay: +cfg.materialDelay, accent: accent() });
                 meterKey = key;
             } else if (key != meterKey) {
-                meter.set({ style: cfg.material, ref: +cfg.ref, delay: +cfg.materialDelay });
+                meter.set({ style: cfg.material, ref: cfg.ref, delay: +cfg.materialDelay });
                 meterKey = key;
             }
             connect(pid);

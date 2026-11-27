@@ -39,8 +39,12 @@ PLUGIN_VUMETER_REF
 	SR	Referentni nivo
 
 PLUGIN_VUMETER_REF_DESC
-	EN	RMS level shown as 0 VU on the needles. -18 dBFS is the studio standard; loud modern recordings look better at -14 or -12. The bars always show dBFS.
-	SR	RMS nivo koji kazaljke pokazuju kao 0 VU. -18 dBFS je studijski standard; glasni savremeni snimci izgledaju bolje na -14 ili -12. Trake uvek pokazuju dBFS.
+	EN	RMS level shown as 0 VU on the needles. Automatic: follows the loudness of the recording (rises within seconds, falls over about a minute), so loud passages sit around 0 VU on loud and quiet masters alike, and quiet passages still drop. A fixed level shows the real differences between recordings: -18 dBFS is the studio standard, loud modern masters need -10 to -8. The bars always show dBFS. The red lamp lights at -0.1 dBFS (clipping).
+	SR	RMS nivo koji kazaljke pokazuju kao 0 VU. Automatski: prati glasnoću snimka (raste za par sekundi, pada za oko minut), pa glasni delovi stoje oko 0 VU i na glasnim i na tihim masterima, a tihi pasaži i dalje padaju. Fiksni nivo pokazuje stvarne razlike između snimaka: -18 dBFS je studijski standard, glasnim savremenim masterima treba -10 do -8. Trake uvek pokazuju dBFS. Crvena lampica se pali na -0,1 dBFS (kliping).
+
+PLUGIN_VUMETER_REF_AUTO
+	EN	Automatic (follows the recording)
+	SR	Automatski (prati snimak)
 
 PLUGIN_VUMETER_DELAY
 	EN	Display delay

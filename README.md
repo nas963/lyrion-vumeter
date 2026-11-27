@@ -24,7 +24,7 @@ Settings > Plugins > VU Meter:
 | Setting | |
 |---|---|
 | Material Skin, TV | analog needles, bars (LED), or off |
-| Reference level | RMS level shown as 0 VU on the needles (-18 dBFS studio standard; -14 or -12 suits loud modern recordings). The bars show dBFS. |
+| Reference level | RMS level shown as 0 VU on the needles. Automatic (default) follows the loudness of the recording, so loud passages sit around 0 VU on any master; a fixed level (-6..-24 dBFS) shows the real differences between recordings. The bars show dBFS. The red lamp lights at -0.1 dBFS. |
 | Display delay | levels are taken when the player sends the sound to the DAC, a little before it is heard. Material default 60 ms; the TV already lags by its network delay. |
 | Stream waveforms | record waveforms of streamed tracks for the Waveform plugin |
 | VU service | port, and which players the service sees |

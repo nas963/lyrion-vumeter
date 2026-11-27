@@ -19,7 +19,7 @@
 	[% WRAPPER setting title="PLUGIN_VUMETER_REF" desc="PLUGIN_VUMETER_REF_DESC" %]
 		<select class="stdedit" name="pref_ref" id="pref_ref">
 			[% FOREACH r = vuRefs %]
-			<option value="[% r %]" [% IF prefs.pref_ref == r %]selected[% END %]>[% r %] dBFS</option>
+			<option value="[% r %]" [% IF prefs.pref_ref == r %]selected[% END %]>[% IF r == 'auto' %][% "PLUGIN_VUMETER_REF_AUTO" | string %][% ELSE %][% r %] dBFS[% END %]</option>
 			[% END %]
 		</select>
 	[% END %]

@@ -12,7 +12,7 @@ package Plugins::VUMeter::Plugin;
 # u plugin Waveform (waveform put), pa je sledeci put odmah tu.
 #
 # CLI (JSON-RPC):
-#   vumeter config   -> material, tv (needles|bars|off), ref (dBFS za 0 VU), materialDelay, tvDelay (ms),
+#   vumeter config   -> material, tv (needles|bars|off), ref (auto ili dBFS za 0 VU), materialDelay, tvDelay (ms),
 #                       port (servisa), record (1 = snimaj talase strimova)
 
 use strict;
@@ -39,7 +39,7 @@ my $prefs = preferences('plugin.vumeter');
 our %DEFAULTS = (
 	material      => 'needles',
 	tv            => 'needles',
-	ref           => -14,
+	ref           => 'auto',
 	materialDelay => 60,
 	tvDelay       => 0,
 	port          => 9095,
@@ -50,6 +50,8 @@ our @STYLES = qw(needles bars off);
 sub initPlugin {
 	my $class = shift;
 	$prefs->init({ %DEFAULTS });
+	# 0.1.0 je imao fiksnih -14 dBFS: kazaljka je na glasnim snimcima stalno iza +3; prelazak na auto
+	$prefs->migrate(1, sub { $prefs->set('ref', 'auto') if ($prefs->get('ref') // '') eq '-14'; 1 });
 	$class->SUPER::initPlugin(@_);
 
 	if (main::WEBUI) {
@@ -75,7 +77,9 @@ sub config {
 	for my $k (qw(material tv)) {
 		$c{$k} = $DEFAULTS{$k} unless grep { $_ eq $c{$k} } @STYLES;
 	}
-	for my $k (qw(ref materialDelay tvDelay port)) {
+	$c{ref} = $DEFAULTS{ref} unless $c{ref} eq 'auto' || $c{ref} =~ /^-\d+\z/;
+	$c{ref} += 0 unless $c{ref} eq 'auto';
+	for my $k (qw(materialDelay tvDelay port)) {
 		$c{$k} = $DEFAULTS{$k} unless $c{$k} =~ /^-?\d+\z/;
 		$c{$k} += 0;
 	}

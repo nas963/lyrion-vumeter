@@ -30,12 +30,12 @@ sub handler {
 			my $v = $params->{"pref_$k"} // '';
 			$params->{"pref_$k"} = $Plugins::VUMeter::Plugin::DEFAULTS{$k} unless grep { $_ eq $v } @Plugins::VUMeter::Plugin::STYLES;
 		}
-		for my $k (qw(ref materialDelay tvDelay port)) {
+		for my $k (qw(materialDelay tvDelay port)) {
 			my $v = $params->{"pref_$k"} // '';
 			$params->{"pref_$k"} = $Plugins::VUMeter::Plugin::DEFAULTS{$k} unless $v =~ /^-?\d+\z/;
 		}
-		$params->{pref_ref} = -30 if $params->{pref_ref} < -30;
-		$params->{pref_ref} = 0 if $params->{pref_ref} > 0;
+		my $ref = $params->{pref_ref} // '';
+		$params->{pref_ref} = 'auto' unless $ref =~ /^-\d+\z/ && $ref >= -30 && $ref <= -3;
 		for my $k (qw(materialDelay tvDelay)) {
 			$params->{"pref_$k"} = 0 if $params->{"pref_$k"} < 0;
 			$params->{"pref_$k"} = 2000 if $params->{"pref_$k"} > 2000;
@@ -43,7 +43,7 @@ sub handler {
 	}
 
 	$params->{vuStyles} = \@Plugins::VUMeter::Plugin::STYLES;
-	$params->{vuRefs} = [ map { -$_ } 8 .. 24 ];
+	$params->{vuRefs} = [ 'auto', map { -$_ } 6 .. 24 ];
 	$params->{vuPlayers} = _players(Plugins::VUMeter::Plugin::config()->{port});
 
 	return $class->SUPER::handler($client, $params, @rest);
