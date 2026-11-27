@@ -23,7 +23,7 @@
     var WAIT_MS = 200;
     var WAIT_LIMIT = 300;
     var TICK_MS = 500;
-    var CONFIG_MS = 60000;
+    var CONFIG_MS = 5000;      // promena izgleda u podesavanjima stize za par sekundi, bez osvezavanja strane
     var PLAYERS_MS = 15000;
 
     var cfg = null, cfgAt = 0, cfgBusy = false;
