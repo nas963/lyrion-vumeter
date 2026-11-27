@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extensions>
+  <details>
+    <title lang="EN">VU Meter</title>
+  </details>
+  <plugins>
+    <plugin name="VUMeter" version="0.1.0" minTarget="8.0" maxTarget="*">
+      <title lang="EN">VU Meter</title>
+      <title lang="SR">VU metar</title>
+      <desc lang="EN">VU meters for players running on this server (squeezelite), for every source: CD, library, Qobuz, TIDAL, radio. Shown in Material Skin and on the TV (Cast Now Playing), as analog needles or bars. Also records the waveform of streamed tracks for the Waveform plugin.</desc>
+      <desc lang="SR">VU metar za plejere koji rade na ovom serveru (squeezelite), za svaki izvor: CD, biblioteka, Qobuz, TIDAL, radio. Prikazuje se u Material Skin-u i na TV-u (Cast Now Playing), kao analogne kazaljke ili trake. Usput snima talasni oblik pesama sa strimova za plugin Waveform.</desc>
+      <creator>nas963</creator>
+      <category>tools</category>
+      <link>https://github.com/nas963/lyrion-vumeter</link>
+      <url>https://github.com/nas963/lyrion-vumeter/releases/download/v0.1.0/VUMeter-0.1.0.zip</url>
+      <sha>a410d2b782c957b15bde32c2582e56dc2ca91014</sha>
+    </plugin>
+  </plugins>
+</extensions>
