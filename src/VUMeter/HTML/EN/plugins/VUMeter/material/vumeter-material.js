@@ -13,6 +13,13 @@
     'use strict';
 
     var BASE = "/plugins/VUMeter/material/";
+    // vu-draw.js dobija isti ?v= kao ova skripta (verzija plugina iz custom.js bloka): posle azuriranja
+    // browser ne uzima staru verziju iz kesa
+    var VER = (function () {
+        var s = document.currentScript && document.currentScript.src || "";
+        var m = /[?&]v=([^&]+)/.exec(s);
+        return m ? m[1] : String(Math.floor(Date.now() / 3600000));
+    })();
     var WAIT_MS = 200;
     var WAIT_LIMIT = 300;
     var TICK_MS = 500;
@@ -39,7 +46,7 @@
     function loadDraw(cb) {
         if (window.VUDraw) { cb(); return; }
         var s = document.createElement("script");
-        s.src = BASE + "vu-draw.js?v=" + Math.floor(Date.now() / 3600000);
+        s.src = BASE + "vu-draw.js?v=" + VER;
         s.onload = cb;
         document.body.appendChild(s);
     }

@@ -11,7 +11,10 @@ Per player FPS times per second: peak and RMS of each channel (0..1 of full scal
   GET /players                      [{"id": mac, "running": bool, "rate": Hz, "dsd": bool}]
   GET /events?player=<mac>          Server-Sent Events, one frame per tick (Material Skin)
   GET /levels?player=<mac>&since=N  JSON batch of frames after seq N (Cast plugin, polling)
-Frame: {"s": seq, "p": [peakL, peakR], "r": [rmsL, rmsR], "on": 0|1, "rate": Hz, "dsd": 0|1}
+Frame: {"s": seq, "t": ms (wall clock when the samples went to the DAC), "p": [peakL, peakR],
+        "r": [rmsL, rmsR], "on": 0|1, "rate": Hz, "dsd": 0|1}
+A screen shows each frame at t + a constant delay, so the meter keeps the same distance to the music
+however the frames travel (SSE, or Cast in batches).
 
 Waveforms of streamed tracks (Qobuz, TIDAL...): while a track plays from start to end
 without seeking, peak/RMS are collected into POINTS buckets by track position (from LMS
@@ -250,6 +253,7 @@ class Player:
         self.seq += 1
         out = {
             's': self.seq,
+            't': int(time.time() * 1000),
             'p': [round(pl / FULL, 4), round(pr / FULL, 4)],
             'r': [round(math.sqrt(msl) / FULL, 4), round(math.sqrt(msr) / FULL, 4)],
             'on': 1 if self.running else 0,

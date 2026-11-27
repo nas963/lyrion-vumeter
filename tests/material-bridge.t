@@ -21,7 +21,9 @@ sub count { my ($t, $re) = @_; my $n = () = $t =~ /$re/g; return $n }
 my $m = Plugins::VUMeter::MaterialBridge::merge_custom_js('');
 is count($m, qr{^// VUMeter start$}m), 1, 'prazan: start marker jednom';
 is count($m, qr{^// VUMeter end$}m), 1, 'prazan: end marker jednom';
-like $m, qr{/plugins/VUMeter/material/vumeter-material\.js\?v=" \+ Math\.floor\(Date\.now\(\) / 3600000\)}, 'blok ucitava skriptu sa verzijom po satu';
+like $m, qr{/plugins/VUMeter/material/vumeter-material\.js\?v=-" \+ Math\.floor\(Date\.now\(\) / 3600000\)}, 'blok ucitava skriptu sa satom (bez verzije)';
+like Plugins::VUMeter::MaterialBridge::merge_custom_js('', '0.1.2'), qr{vumeter-material\.js\?v=0\.1\.2-"}, 'blok nosi verziju plugina';
+unlike Plugins::VUMeter::MaterialBridge::merge_custom_js('', 'x";alert(1)'), qr{alert}, 'verzija se ne ubacuje sirova';
 
 # tekst koji vec ima Unified Music blok
 my $both = Plugins::VUMeter::MaterialBridge::merge_custom_js($um);

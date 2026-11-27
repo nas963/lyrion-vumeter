@@ -212,6 +212,7 @@ class ServiceTest(unittest.TestCase):
         f = self.p.frames[-1]
         self.assertEqual(f['on'], 1)
         self.assertEqual(f['p'], [1.0, 0.1])
+        self.assertLess(abs(f['t'] - time.time() * 1000), 2000)    # vreme frame-a (ms, sat servera)
         self.assertEqual(self.p.since(f['s'] - 1), [f])
 
     def test_records_stream_once_played_through(self):

@@ -11,15 +11,20 @@ use utf8;
 my $START = '// VUMeter start';
 my $END   = '// VUMeter end';
 
-my $BLOCK = <<"END_BLOCK";
+# ?v= je verzija plugina (posle azuriranja browser ne uzima staru skriptu iz kesa) i sat (razvojna kopija)
+sub block {
+	my ($version) = @_;
+	$version = '' unless defined $version && $version =~ /\A[0-9A-Za-z._-]+\z/;
+	return <<"END_BLOCK";
 $START
 (function () {
     var script = document.createElement("script");
-    script.src = "/plugins/VUMeter/material/vumeter-material.js?v=" + Math.floor(Date.now() / 3600000);
+    script.src = "/plugins/VUMeter/material/vumeter-material.js?v=$version-" + Math.floor(Date.now() / 3600000);
     document.body.appendChild(script);
 })();
 $END
 END_BLOCK
+}
 
 # Uklanja samo nas blok (sa zavrsnim novim redom); bez bloka tekst ostaje isti.
 # Tolerise \r\n. Ostatak (start bez kraja): uklanja se marker i, ako odmah iza njega stoji
@@ -36,19 +41,19 @@ sub remove_custom_js {
 
 # Nas blok je na kraju teksta, tacno jednom (ponovljen poziv ne menja rezultat).
 sub merge_custom_js {
-	my ($text) = @_;
+	my ($text, $version) = @_;
 
 	$text = remove_custom_js($text);
 	$text .= "\n" if length $text && $text !~ /\n\z/;
-	return $text . $BLOCK;
+	return $text . block($version);
 }
 
 # Upisuje nas blok u <prefs>/material-skin/custom.js (pravi folder ako treba); ne dira ostatak fajla.
 # Fajl se ne pise ako se tekst ne menja. Baca izuzetak pri gresci u I/O.
 sub install {
-	my ($dir) = @_;
+	my ($dir, $version) = @_;
 
-	return _rewrite("$dir/custom.js", \&merge_custom_js, 1);
+	return _rewrite("$dir/custom.js", sub { merge_custom_js($_[0], $version) }, 1);
 }
 
 # Uklanja nas blok iz custom.js (fajl koji ne postoji se ne pravi).

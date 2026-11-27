@@ -62,10 +62,16 @@ sub initPlugin {
 	Slim::Control::Request::addDispatch([ 'vumeter', 'config' ], [ 0, 1, 0, \&_cli_config ]);
 
 	my $mdir = File::Spec->catdir(Slim::Utils::Prefs::dir(), 'material-skin');
-	eval { Plugins::VUMeter::MaterialBridge::install($mdir); 1 } or $log->error("Material Skin blok nije postavljen: $@");
+	eval { Plugins::VUMeter::MaterialBridge::install($mdir, version()); 1 } or $log->error("Material Skin blok nije postavljen: $@");
 }
 
 sub getDisplayName { 'PLUGIN_VUMETER' }
+
+# verzija iz install.xml (u razvojnoj kopiji 0.0.0)
+sub version {
+	my $d = eval { Slim::Utils::PluginManager->dataForPlugin(__PACKAGE__) } || {};
+	return $d->{version} // '';
+}
 
 # config() -> podesavanja (proverena), za CLI i za Cast plugin
 sub config {
