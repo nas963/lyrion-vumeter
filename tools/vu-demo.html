@@ -1,0 +1,44 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>VU demo</title>
+<style>
+  body { margin: 0; padding: 24px; background: linear-gradient(135deg, #3a2a22, #14161c); color: #fff; font-family: Roboto, Arial, sans-serif; }
+  .box { margin-bottom: 28px; }
+  .box div { font-size: 13px; opacity: .6; margin-bottom: 6px; }
+  canvas { display: block; }
+  #n1 { width: 520px; height: 140px; }
+  #n2 { width: 300px; height: 80px; }
+  #b1 { width: 520px; height: 58px; }
+  #b2 { width: 300px; height: 44px; }
+</style>
+</head>
+<body>
+<!-- demo for vu-draw.js: open in a browser (synthetic music-like levels, or ?url=http://host:9095&player=mac for live) -->
+<div class="box"><div>needles 520x140</div><canvas id="n1"></canvas></div>
+<div class="box"><div>needles 300x80</div><canvas id="n2"></canvas></div>
+<div class="box"><div>bars 520x58</div><canvas id="b1"></canvas></div>
+<div class="box"><div>bars 300x44</div><canvas id="b2"></canvas></div>
+<script src="../src/VUMeter/HTML/EN/plugins/VUMeter/material/vu-draw.js"></script>
+<script>
+const ms = [VUDraw.create(n1, { style: 'needles', delay: 0 }), VUDraw.create(n2, { style: 'needles', delay: 0 }),
+  VUDraw.create(b1, { style: 'bars', delay: 0 }), VUDraw.create(b2, { style: 'bars', delay: 0 })];
+const q = new URLSearchParams(location.search);
+if (q.get('url')) {
+  const es = new EventSource(q.get('url') + '/events?player=' + encodeURIComponent(q.get('player') || ''));
+  es.onmessage = e => { const f = JSON.parse(e.data); if (f.p) ms.forEach(m => m.push(f)); };
+} else {
+  let t = 0;
+  setInterval(() => {
+    t += 1 / 30;
+    const beat = Math.pow(Math.max(0, Math.sin(t * Math.PI * 2)), 8);
+    const env = 0.16 + 0.1 * Math.sin(t / 3) + 0.12 * beat;
+    const r = [env * (1 + 0.15 * Math.sin(t * 1.7)), env * (1 + 0.15 * Math.cos(t * 1.3))];
+    const p = r.map(v => Math.min(1, v * (2.2 + 1.5 * beat)));
+    ms.forEach(m => m.push({ p, r, on: 1 }));
+  }, 1000 / 30);
+}
+</script>
+</body>
+</html>

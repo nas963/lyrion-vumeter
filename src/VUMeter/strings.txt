@@ -1,0 +1,95 @@
+PLUGIN_VUMETER
+	EN	VU Meter
+	SR	VU metar
+
+PLUGIN_VUMETER_DESC
+	EN	VU meters for players running on this server (squeezelite), for every source: CD, library, Qobuz, TIDAL, radio. Shown in Material Skin and on the TV (Cast Now Playing), as analog needles or bars. Also records the waveform of streamed tracks for the Waveform plugin.
+	SR	VU metar za plejere koji rade na ovom serveru (squeezelite), za svaki izvor: CD, biblioteka, Qobuz, TIDAL, radio. Prikazuje se u Material Skin-u i na TV-u (Cast Now Playing), kao analogne kazaljke ili trake. Usput snima talasni oblik pesama sa strimova za plugin Waveform.
+
+PLUGIN_VUMETER_MATERIAL
+	EN	Material Skin
+	SR	Material Skin
+
+PLUGIN_VUMETER_MATERIAL_DESC
+	EN	Look of the VU meter on the Now Playing page in the browser. Wide window: under the track details; narrow window: over the bottom of the cover.
+	SR	Izgled VU metra na Now Playing strani u browseru. Široki prozor: ispod podataka o pesmi; uski prozor: preko donjeg dela omota.
+
+PLUGIN_VUMETER_TV
+	EN	TV (Cast Now Playing)
+	SR	TV (Cast Now Playing)
+
+PLUGIN_VUMETER_TV_DESC
+	EN	Look of the VU meter on the TV screen of the Cast Now Playing plugin.
+	SR	Izgled VU metra na TV ekranu plugina Cast Now Playing.
+
+PLUGIN_VUMETER_STYLE_NEEDLES
+	EN	Analog needles
+	SR	Analogne kazaljke
+
+PLUGIN_VUMETER_STYLE_BARS
+	EN	Bars (LED)
+	SR	Trake (LED)
+
+PLUGIN_VUMETER_STYLE_OFF
+	EN	Off
+	SR	Isključeno
+
+PLUGIN_VUMETER_REF
+	EN	Reference level
+	SR	Referentni nivo
+
+PLUGIN_VUMETER_REF_DESC
+	EN	RMS level shown as 0 VU on the needles. -18 dBFS is the studio standard; loud modern recordings look better at -14 or -12. The bars always show dBFS.
+	SR	RMS nivo koji kazaljke pokazuju kao 0 VU. -18 dBFS je studijski standard; glasni savremeni snimci izgledaju bolje na -14 ili -12. Trake uvek pokazuju dBFS.
+
+PLUGIN_VUMETER_DELAY
+	EN	Display delay
+	SR	Kašnjenje prikaza
+
+PLUGIN_VUMETER_DELAY_DESC
+	EN	The levels are taken when the player sends the sound to the DAC, a little before you hear it. If the meter moves ahead of the music, increase the delay. The TV already lags by its network delay, so it usually needs 0.
+	SR	Nivoi se uzimaju kad plejer šalje zvuk DAC-u, malo pre nego što se čuje. Ako metar ide ispred muzike, povećajte kašnjenje. TV ionako kasni koliko i mreža, pa mu obično treba 0.
+
+PLUGIN_VUMETER_DELAY_MATERIAL
+	EN	Material Skin
+	SR	Material Skin
+
+PLUGIN_VUMETER_DELAY_TV
+	EN	TV
+	SR	TV
+
+PLUGIN_VUMETER_RECORD
+	EN	Stream waveforms
+	SR	Talasi strimova
+
+PLUGIN_VUMETER_RECORD_DESC
+	EN	While a streamed track (Qobuz, TIDAL...) plays from start to end without seeking, its waveform is recorded and stored in the Waveform plugin, so it is there at once the next time. Needs the Waveform plugin.
+	SR	Dok pesma sa strima (Qobuz, TIDAL...) svira od početka do kraja bez premotavanja, njen talasni oblik se snima i upisuje u plugin Waveform, pa je sledeći put odmah tu. Potreban je plugin Waveform.
+
+PLUGIN_VUMETER_RECORD_ON
+	EN	Record waveforms of streamed tracks
+	SR	Snimaj talase pesama sa strimova
+
+PLUGIN_VUMETER_SERVICE
+	EN	VU service
+	SR	VU servis
+
+PLUGIN_VUMETER_SERVICE_DESC
+	EN	The vumeterd service reads the levels from squeezelite started with the -v option on this computer (on Audio$OS it is built in). Reload the page to refresh.
+	SR	Servis vumeterd čita nivoe od squeezelite-a pokrenutog sa opcijom -v na ovom računaru (na Audio$OS-u je ugrađen). Osvežite stranicu za novo stanje.
+
+PLUGIN_VUMETER_PORT
+	EN	Port
+	SR	Port
+
+PLUGIN_VUMETER_NO_SERVICE
+	EN	The service does not respond: the VU meter is not shown.
+	SR	Servis ne odgovara: VU metar se ne prikazuje.
+
+PLUGIN_VUMETER_NO_PLAYERS
+	EN	The service runs, but no squeezelite with -v was found on this computer.
+	SR	Servis radi, ali na ovom računaru nema squeezelite-a sa -v.
+
+PLUGIN_VUMETER_PLAYERS
+	EN	Players
+	SR	Plejeri

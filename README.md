@@ -1,0 +1,56 @@
+# VU Meter for Lyrion Music Server
+
+VU meters for the players that run on the server itself (squeezelite), for every source: CD, local library, Qobuz, TIDAL, radio. Shown in Material Skin and on the TV ([Cast Now Playing](https://github.com/nas963/lyrion-cast-nowplaying) 0.6+), as analog needles or LED bars. The look is chosen separately for Material and for the TV.
+
+While a streamed track plays from start to end, its waveform is recorded and stored in the [Waveform](https://github.com/nas963/lyrion-waveform) plugin (0.5+), so the next time it is there at once, like for local files.
+
+## How it works
+
+- **squeezelite -v.** Started with `-v`, squeezelite copies every sample it sends to the DAC into shared memory (`/dev/shm/squeezelite-<mac>`). The sound path is not changed: playback stays bit-perfect.
+- **vumeterd** (`system/vumeterd`, Python 3.12+, standard library only) reads that memory 30 times per second **without taking its lock**, so it can never delay the player's output thread. It serves the levels over HTTP on port 9095:
+  - `GET /players`: the players it sees,
+  - `GET /events?player=<mac>`: Server-Sent Events, one frame per tick (Material Skin),
+  - `GET /levels?player=<mac>&since=<seq>`: frames since a sequence number (Cast plugin, polling).
+  It runs at the lowest CPU and I/O priority and uses about 2% of one core while a 44.1/48 kHz track plays.
+- **The plugin** has the settings and puts a small marked block into `<prefs>/material-skin/custom.js` that loads `/plugins/VUMeter/material/vumeter-material.js`. Blocks added by other plugins are left untouched.
+- **Stream waveforms.** vumeterd follows each player's track in LMS. A streamed track (not a local file, not a CD) that plays from start to end without seeking is cut into 400 points (peak and RMS, like Waveform) and stored with `["waveform", "put", ...]`.
+
+On [Audio$OS](https://github.com/nas963/audioos) all of this is built in (`VU_METER=on`).
+
+## Settings
+
+Settings > Plugins > VU Meter:
+
+| Setting | |
+|---|---|
+| Material Skin, TV | analog needles, bars (LED), or off |
+| Reference level | RMS level shown as 0 VU on the needles (-18 dBFS studio standard; -14 or -12 suits loud modern recordings). The bars show dBFS. |
+| Display delay | levels are taken when the player sends the sound to the DAC, a little before it is heard. Material default 60 ms; the TV already lags by its network delay. |
+| Stream waveforms | record waveforms of streamed tracks for the Waveform plugin |
+| VU service | port, and which players the service sees |
+
+In Material, a wide window shows the meters under the track details, a narrow one over the bottom of the cover. Material over https cannot reach the http service, so it shows no meter.
+
+JSON-RPC: `["vumeter", "config"]` returns `material`, `tv`, `ref`, `materialDelay`, `tvDelay`, `port`, `record`.
+
+## Install
+
+On Audio$OS nothing is needed. Elsewhere (Linux with squeezelite on the same machine as LMS):
+
+1. Start squeezelite with `-v`.
+2. Install the service:
+   ```
+   sudo install -D -m 755 system/vumeterd /usr/local/lib/vumeter/vumeterd
+   sudo install -m 644 system/vumeterd.service /etc/systemd/system/
+   sudo systemctl enable --now vumeterd
+   ```
+3. In LMS, Settings > Plugins, add the repository `https://nas963.github.io/lyrion-vumeter/repo.xml`, enable **VU Meter** and restart LMS.
+
+## Development
+
+- `tools/run-tests.sh` runs the Perl tests and the vumeterd tests (`tests/test_vumeterd.py`, with a fake squeezelite segment and a fake LMS).
+- `tools/vu-demo.html` shows both looks with a synthetic signal (`?url=http://host:9095&player=<mac>` for live levels).
+- `tools/build-release.py <version>` builds the LMS zip and `repo.xml`.
+- `src/VUMeter/HTML/EN/plugins/VUMeter/material/vu-draw.js` is also used by the Cast receiver (`receiver/vu-draw.js` there is a copy).
+
+License: GPL-2.0.

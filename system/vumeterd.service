@@ -1,0 +1,24 @@
+[Unit]
+Description=VU meter levels from local squeezelite players (Lyrion plugin VUMeter)
+After=network.target
+
+[Service]
+Type=simple
+User=nobody
+Group=nogroup
+EnvironmentFile=-/etc/default/vumeterd
+ExecStart=/usr/bin/python3 /usr/local/lib/vumeter/vumeterd
+Restart=always
+RestartSec=5
+# far from the audio: lowest CPU and I/O priority
+Nice=19
+CPUSchedulingPolicy=batch
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

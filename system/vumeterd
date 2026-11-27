@@ -1,0 +1,565 @@
+#!/usr/bin/env python3
+"""VU meter service for squeezelite players on this machine (Lyrion plugin VUMeter).
+
+squeezelite started with -v copies every sample it sends to the DAC into shared memory
+/dev/shm/squeezelite-<mac> (16384 s16 samples, interleaved stereo, ring buffer). This
+service reads that buffer WITHOUT taking its lock: squeezelite's output thread waits up to
+1 ms for the lock, and a reader holding it could delay the audio. A torn read only gives one
+slightly wrong meter frame. Nothing is written to the player's path: the sound stays bit-perfect.
+
+Per player FPS times per second: peak and RMS of each channel (0..1 of full scale).
+  GET /players                      [{"id": mac, "running": bool, "rate": Hz, "dsd": bool}]
+  GET /events?player=<mac>          Server-Sent Events, one frame per tick (Material Skin)
+  GET /levels?player=<mac>&since=N  JSON batch of frames after seq N (Cast plugin, polling)
+Frame: {"s": seq, "p": [peakL, peakR], "r": [rmsL, rmsR], "on": 0|1, "rate": Hz, "dsd": 0|1}
+
+Waveforms of streamed tracks (Qobuz, TIDAL...): while a track plays from start to end
+without seeking, peak/RMS are collected into POINTS buckets by track position (from LMS
+status) and stored with the Waveform plugin's `waveform put`, so the next time the
+waveform is there at once. Local files and CDs are left to Waveform and AudioCD.
+
+Only the Python standard library (3.12+ for math.sumprod).
+"""
+import argparse
+import array
+import collections
+import json
+import math
+import mmap
+import os
+import socketserver
+import struct
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+VIS_SAMPLES = 16384          # VIS_BUF_SIZE in squeezelite output_vis.c
+VIS_BYTES = VIS_SAMPLES * 2
+POINTS = 400                 # same as the Waveform plugin
+FULL = 32768.0
+HISTORY = 5                  # seconds of frames kept for /levels
+IDLE_AFTER = 2               # seconds without new samples -> "on": 0
+
+
+def log(*a):
+    print(*a, file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------- shared memory
+
+class Tap:
+    """Read-only view of one squeezelite visualizer buffer."""
+
+    def __init__(self, path):
+        self.path = path
+        self.mac = os.path.basename(path)[len('squeezelite-'):]
+        fd = os.open(path, os.O_RDONLY)
+        try:
+            st = os.fstat(fd)
+            self.ino = st.st_ino
+            size = st.st_size
+            if size < VIS_BYTES + 20:
+                raise ValueError(f'{path}: too small ({size} B)')
+            self.mm = mmap.mmap(fd, size, mmap.MAP_SHARED, mmap.PROT_READ)
+        finally:
+            os.close(fd)
+        # struct vis_t { pthread_rwlock_t; u32 buf_size; u32 buf_index; bool running; u32 rate;
+        # time_t updated; s16 buffer[16384]; }: the buffer is the last 32 KB, the fields before it
+        # are found from its end (the size of pthread_rwlock_t differs between platforms).
+        self.buf_off = size - VIS_BYTES
+        self.upd_off = self.buf_off - 8
+        self.rate_off = self.buf_off - 12
+        self.run_off = self.buf_off - 16
+        self.idx_off = self.buf_off - 20
+        self.last = None
+
+    def close(self):
+        try:
+            self.mm.close()
+        except Exception:
+            pass
+
+    def header(self):
+        mm = self.mm
+        idx, = struct.unpack_from('=I', mm, self.idx_off)
+        running = mm[self.run_off] != 0
+        rate, = struct.unpack_from('=I', mm, self.rate_off)
+        return idx % VIS_SAMPLES, running, rate
+
+    def read(self):
+        """-> (running, rate, samples) with the interleaved samples written since the last call."""
+        idx, running, rate = self.header()
+        if self.last is None:
+            self.last = idx
+            return running, rate, None
+        n = (idx - self.last) % VIS_SAMPLES
+        n -= n % 2
+        if n == 0:
+            return running, rate, None
+        start = self.last
+        self.last = idx
+        a = array.array('h')
+        b0 = self.buf_off + start * 2
+        if start + n <= VIS_SAMPLES:
+            a.frombytes(self.mm[b0:b0 + n * 2])
+        else:
+            first = VIS_SAMPLES - start
+            a.frombytes(self.mm[b0:b0 + first * 2])
+            a.frombytes(self.mm[self.buf_off:self.buf_off + (n - first) * 2])
+        if sys.byteorder != 'little':
+            a.byteswap()
+        return running, rate, a
+
+
+def is_dop(samples, rate):
+    """DSD over PCM: the top byte of every sample is the DoP marker 0x05 / 0xFA."""
+    if rate < 176400 or len(samples) < 64:
+        return False
+    probe = samples[::17]
+    hits = sum(1 for v in probe if ((v >> 8) & 0xFF) in (0x05, 0xFA))
+    return hits >= 0.9 * len(probe)
+
+
+def levels(samples):
+    """-> (peakL, peakR, msL, msR, frames) in raw sample units."""
+    L = samples[0::2]
+    R = samples[1::2]
+    n = len(L)
+    if not n:
+        return 0, 0, 0.0, 0.0, 0
+    pl = max(max(L), -min(L))
+    pr = max(max(R), -min(R)) if len(R) else pl
+    msl = math.sumprod(L, L) / n
+    msr = math.sumprod(R, R) / len(R) if len(R) else msl
+    return pl, pr, msl, msr, n
+
+
+# ---------------------------------------------------------------- LMS
+
+class LMS:
+    def __init__(self, base):
+        self.url = base.rstrip('/') + '/jsonrpc.js'
+
+    def request(self, player, cmd, timeout=5):
+        body = json.dumps({'id': 1, 'method': 'slim.request', 'params': [player or '', cmd]}).encode()
+        req = urllib.request.Request(self.url, data=body, headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode('utf-8')).get('result') or {}
+
+
+def wants_wave(url, duration):
+    """Streams only: local files are done by Waveform, CDs by AudioCD; radio has no length."""
+    if not url or not duration or duration < 20 or duration > 4 * 3600:
+        return False
+    scheme = url.split(':', 1)[0].lower()
+    return scheme not in ('file', 'audiocd', 'audioin', 'http', 'https', 'spdr')
+
+
+class Recorder:
+    """Collects one track's waveform by position."""
+
+    def __init__(self, url, duration):
+        self.url = url
+        self.duration = float(duration)
+        self.peak = [0] * POINTS
+        self.ss = [0.0] * POINTS
+        self.n = [0] * POINTS
+        self.dirty = False
+
+    def add(self, pos, peak, sumsq, n):
+        if self.dirty or pos < 0:
+            return
+        b = int(pos / self.duration * POINTS)
+        if b >= POINTS:
+            return
+        if peak > self.peak[b]:
+            self.peak[b] = peak
+        self.ss[b] += sumsq
+        self.n[b] += n
+
+    def coverage(self):
+        return sum(1 for c in self.n if c) / POINTS
+
+    def result(self):
+        """-> (peak, rms) as 0..1000, gaps filled from neighbours; None if not usable."""
+        if self.dirty or self.coverage() < 0.97:
+            return None
+        peak = [None] * POINTS
+        rms = [None] * POINTS
+        for i in range(POINTS):
+            if self.n[i]:
+                peak[i] = min(1000, int(self.peak[i] * 1000 / FULL + 0.5))
+                rms[i] = min(1000, int(math.sqrt(self.ss[i] / self.n[i]) * 1000 / FULL + 0.5))
+        for arr in (peak, rms):
+            known = [i for i, v in enumerate(arr) if v is not None]
+            for i in range(POINTS):
+                if arr[i] is None:
+                    left = max((k for k in known if k < i), default=None)
+                    right = min((k for k in known if k > i), default=None)
+                    vals = [arr[k] for k in (left, right) if k is not None]
+                    arr[i] = int(sum(vals) / len(vals)) if vals else 0
+        if max(peak) == 0:
+            return None
+        return peak, rms
+
+
+# ---------------------------------------------------------------- players
+
+class Player:
+    def __init__(self, tap, fps):
+        self.tap = tap
+        self.mac = tap.mac
+        self.fps = fps
+        self.frames = collections.deque(maxlen=HISTORY * fps)
+        self.seq = 0
+        self.rate = 0
+        self.running = False
+        self.dsd = False
+        self.last_audio = 0.0
+        self.cond = threading.Condition()
+        # waveform recording (track state comes from the LMS thread)
+        self.lock = threading.Lock()
+        self.rec = None
+        self.anchor = None            # (track position s, monotonic s) from the last LMS status
+        self.playing = False
+        self.recent = collections.deque()   # (monotonic, peak, sumsq, n) of the last seconds
+
+    def tick(self, now):
+        running, rate, s = self.tap.read()
+        frame = None
+        if s is not None and len(s):
+            self.dsd = is_dop(s, rate)
+            self.rate = rate
+            self.last_audio = now
+            if self.dsd:
+                pl = pr = 0
+                msl = msr = 0.0
+                n = 0
+            else:
+                pl, pr, msl, msr, n = levels(s)
+            frame = (pl, pr, msl, msr)
+            if n:
+                self._record(now, max(pl, pr), (msl + msr) * n, 2 * n)
+        self.running = running and (now - self.last_audio) < IDLE_AFTER
+        if frame is None:
+            frame = (0, 0, 0.0, 0.0)
+        pl, pr, msl, msr = frame
+        self.seq += 1
+        out = {
+            's': self.seq,
+            'p': [round(pl / FULL, 4), round(pr / FULL, 4)],
+            'r': [round(math.sqrt(msl) / FULL, 4), round(math.sqrt(msr) / FULL, 4)],
+            'on': 1 if self.running else 0,
+            'rate': self.rate,
+            'dsd': 1 if self.dsd else 0,
+        }
+        with self.cond:
+            self.frames.append(out)
+            self.cond.notify_all()
+
+    def _record(self, now, peak, sumsq, n):
+        with self.lock:
+            self.recent.append((now, peak, sumsq, n))
+            while self.recent and now - self.recent[0][0] > 3:
+                self.recent.popleft()
+            if self.rec and self.anchor and self.playing:
+                pos = self.anchor[0] + (now - self.anchor[1])
+                self.rec.add(pos, peak, sumsq, n)
+
+    def since(self, seq):
+        with self.cond:
+            return [f for f in self.frames if f['s'] > seq]
+
+    def info(self):
+        return {'id': self.mac, 'running': self.running, 'rate': self.rate, 'dsd': self.dsd}
+
+
+class Service:
+    def __init__(self, args):
+        self.args = args
+        self.players = {}
+        self.plock = threading.Lock()
+        self.lms = LMS(args.lms)
+        self.stop = threading.Event()
+        self.record = args.record
+        self.waveform = None          # None: unknown, False: Waveform plugin missing
+
+    # --- discovery
+    def scan(self):
+        found = {}
+        try:
+            names = os.listdir(self.args.shm)
+        except OSError:
+            names = []
+        for name in names:
+            if name.startswith('squeezelite-'):
+                found[os.path.join(self.args.shm, name)] = True
+        with self.plock:
+            for path in list(self.players):
+                p = self.players[path]
+                try:
+                    ino = os.stat(path).st_ino
+                except OSError:
+                    ino = None
+                if path not in found or ino != p.tap.ino:
+                    p.tap.close()
+                    del self.players[path]
+                    log(f'player gone: {p.mac}')
+            for path in found:
+                if path not in self.players:
+                    try:
+                        self.players[path] = Player(Tap(path), self.args.fps)
+                        log(f'player: {self.players[path].mac}')
+                    except (OSError, ValueError) as e:
+                        log(f'{path}: {e}')
+
+    def player(self, mac):
+        with self.plock:
+            ps = list(self.players.values())
+        if mac:
+            mac = mac.lower()
+            for p in ps:
+                if p.mac.lower() == mac:
+                    return p
+            return None
+        return ps[0] if len(ps) == 1 else None
+
+    # --- threads
+    def meter_loop(self):
+        period = 1.0 / self.args.fps
+        nxt = time.monotonic()
+        last_scan = 0
+        while not self.stop.is_set():
+            now = time.monotonic()
+            if now - last_scan > 5:
+                self.scan()
+                last_scan = now
+            with self.plock:
+                ps = list(self.players.values())
+            for p in ps:
+                try:
+                    p.tick(now)
+                except Exception as e:      # a vanished segment, never stop the loop
+                    log(f'{p.mac}: {e}')
+            nxt += period
+            delay = nxt - time.monotonic()
+            if delay < -1:
+                nxt = time.monotonic()
+            elif delay > 0:
+                time.sleep(delay)
+
+    def lms_loop(self):
+        last_cfg = 0
+        while not self.stop.is_set():
+            now = time.monotonic()
+            if now - last_cfg > 60:
+                self.config()
+                last_cfg = now
+            with self.plock:
+                ps = list(self.players.values())
+            for p in ps:
+                try:
+                    self.follow(p)
+                except Exception as e:
+                    if self.args.verbose:
+                        log(f'lms {p.mac}: {e}')
+            self.stop.wait(1.0)
+
+    def config(self):
+        try:
+            r = self.lms.request('', ['vumeter', 'config'])
+            if 'record' in r:
+                self.record = bool(int(r['record']))
+        except Exception:
+            pass
+
+    def follow(self, p):
+        """Track state of one player from LMS; finishes and stores recorded waveforms."""
+        st = self.lms.request(p.mac, ['status', '-', '1', 'tags:ud'])
+        mode = st.get('mode')
+        loop = st.get('playlist_loop') or []
+        url = loop[0].get('url') if loop else None
+        duration = float(st.get('duration') or (loop[0].get('duration') if loop else 0) or 0)
+        pos = float(st.get('time') or 0)
+        now = time.monotonic()
+        finished = None
+        with p.lock:
+            rec = p.rec
+            if rec and rec.url != url:
+                finished, rec, p.rec = rec, None, None
+            elif rec and p.anchor and p.playing and mode == 'play':
+                expect = p.anchor[0] + (now - p.anchor[1])
+                if abs(expect - pos) > 2.5:
+                    rec.dirty = True          # seek: the waveform would be incomplete
+            p.playing = mode == 'play'
+            p.anchor = (pos, now)
+            # a track is considered once, when it is first seen playing
+            start = rec is None and mode == 'play' and url and url != getattr(p, 'last_url', None)
+            if mode == 'play':
+                p.last_url = url
+        if finished:
+            self.store(finished)
+        if start and mode == 'play' and self.record and self.waveform is not False \
+                and wants_wave(url, duration) and not self.has_wave(url):
+            r = Recorder(url, duration)
+            if pos > 3:
+                r.dirty = True                # joined mid-track
+            with p.lock:
+                # samples of the first second(s), before LMS reported the new track
+                t0 = now - pos
+                for (t, pk, ss, n) in p.recent:
+                    if t >= t0:
+                        r.add(t - t0, pk, ss, n)
+                p.rec = r
+            if self.args.verbose:
+                log(f'{p.mac}: recording {url} ({duration:.0f} s)')
+
+    def has_wave(self, url):
+        try:
+            r = self.lms.request('', ['waveform', 'get', 'url:' + url])
+        except Exception:
+            return True                       # LMS not reachable: try again with the next track
+        if not r:
+            self.waveform = False             # no Waveform plugin: nothing to store into
+            log('Waveform plugin not found: stream waveforms are not recorded')
+            return True
+        self.waveform = True
+        return bool(r.get('ok'))
+
+    def store(self, rec):
+        res = rec.result()
+        if not res:
+            if self.args.verbose:
+                log(f'not stored ({"seek" if rec.dirty else f"coverage {rec.coverage():.0%}"}): {rec.url}')
+            return
+        peak, rms = res
+        try:
+            r = self.lms.request('', ['waveform', 'put', 'url:' + rec.url,
+                                      'peak:' + ','.join(map(str, peak)), 'rms:' + ','.join(map(str, rms))])
+            log(f'waveform stored: {rec.url}' if r.get('ok') else f'waveform put refused: {rec.url} {r}')
+        except Exception as e:
+            log(f'waveform put {rec.url}: {e}')
+
+
+# ---------------------------------------------------------------- HTTP
+
+def make_handler(svc):
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'
+
+        def log_message(self, fmt, *a):
+            if svc.args.verbose:
+                log('http: ' + fmt % a)
+
+        def _json(self, obj, code=200):
+            body = json.dumps(obj, separators=(',', ':')).encode()
+            self.send_response(code)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Access-Control-Allow-Origin', '*')
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            u = urllib.parse.urlparse(self.path)
+            q = urllib.parse.parse_qs(u.query)
+            mac = (q.get('player') or [''])[0]
+            if u.path == '/players':
+                with svc.plock:
+                    ps = list(svc.players.values())
+                return self._json([p.info() for p in ps])
+            if u.path == '/health':
+                return self._json({'ok': 1, 'fps': svc.args.fps})
+            if u.path == '/levels':
+                p = svc.player(mac)
+                if not p:
+                    return self._json({'error': 'no player'}, 404)
+                try:
+                    since = int((q.get('since') or ['0'])[0])
+                except ValueError:
+                    since = 0
+                frames = p.since(since)[-svc.args.fps:]
+                return self._json({'seq': p.seq, 'fps': svc.args.fps, 'frames': frames})
+            if u.path == '/events':
+                p = svc.player(mac)
+                if not p:
+                    return self._json({'error': 'no player'}, 404)
+                return self._events(p)
+            self._json({'error': 'not found'}, 404)
+
+        def _events(self, p):
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Access-Control-Allow-Origin', '*')
+            self.send_header('Connection', 'close')
+            self.end_headers()
+            self.close_connection = True
+            seq = p.seq
+            last_send = time.monotonic()
+            try:
+                self.wfile.write(f'retry: 2000\ndata: {json.dumps({"fps": svc.args.fps})}\n\n'.encode())
+                self.wfile.flush()
+                while not svc.stop.is_set():
+                    with p.cond:
+                        p.cond.wait(1.0)
+                    frames = p.since(seq)
+                    now = time.monotonic()
+                    if frames:
+                        seq = frames[-1]['s']
+                        f = frames[-1]
+                        # idle player: one frame per second is enough
+                        if f['on'] or now - last_send >= 1:
+                            self.wfile.write(('data: ' + json.dumps(f, separators=(',', ':')) + '\n\n').encode())
+                            self.wfile.flush()
+                            last_send = now
+                    elif now - last_send > 15:
+                        self.wfile.write(b': ping\n\n')
+                        self.wfile.flush()
+                        last_send = now
+                    if svc.player(p.mac) is not p:
+                        break                 # squeezelite restarted: the client reconnects
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+
+    return Handler
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='VU meter service for local squeezelite players')
+    ap.add_argument('--port', type=int, default=int(os.environ.get('VUMETER_PORT', 9095)))
+    ap.add_argument('--bind', default=os.environ.get('VUMETER_BIND', ''))
+    ap.add_argument('--lms', default=os.environ.get('VUMETER_LMS', 'http://127.0.0.1:9000'))
+    ap.add_argument('--shm', default='/dev/shm')
+    ap.add_argument('--fps', type=int, default=int(os.environ.get('VUMETER_FPS', 30)))
+    ap.add_argument('--no-record', dest='record', action='store_false', help='do not record stream waveforms')
+    ap.add_argument('-v', '--verbose', action='store_true')
+    args = ap.parse_args(argv)
+    args.fps = max(5, min(60, args.fps))
+
+    svc = Service(args)
+    svc.scan()
+    httpd = Server((args.bind, args.port), make_handler(svc))
+    for target in (svc.meter_loop, svc.lms_loop):
+        threading.Thread(target=target, daemon=True).start()
+    log(f'vumeterd: port {args.port}, {args.fps} fps, players: {", ".join(p.mac for p in svc.players.values()) or "none yet"}')
+    try:
+        httpd.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        svc.stop.set()
+        httpd.server_close()
+
+
+if __name__ == '__main__':
+    main()

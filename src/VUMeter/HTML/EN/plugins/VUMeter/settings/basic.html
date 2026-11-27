@@ -1,0 +1,50 @@
+[% PROCESS settings/header.html %]
+
+	[% WRAPPER setting title="PLUGIN_VUMETER_MATERIAL" desc="PLUGIN_VUMETER_MATERIAL_DESC" %]
+		<select class="stdedit" name="pref_material" id="pref_material">
+			[% FOREACH s = vuStyles %]
+			<option value="[% s %]" [% IF prefs.pref_material == s %]selected[% END %]>[% "PLUGIN_VUMETER_STYLE_$s" | upper | string %]</option>
+			[% END %]
+		</select>
+	[% END %]
+
+	[% WRAPPER setting title="PLUGIN_VUMETER_TV" desc="PLUGIN_VUMETER_TV_DESC" %]
+		<select class="stdedit" name="pref_tv" id="pref_tv">
+			[% FOREACH s = vuStyles %]
+			<option value="[% s %]" [% IF prefs.pref_tv == s %]selected[% END %]>[% "PLUGIN_VUMETER_STYLE_$s" | upper | string %]</option>
+			[% END %]
+		</select>
+	[% END %]
+
+	[% WRAPPER setting title="PLUGIN_VUMETER_REF" desc="PLUGIN_VUMETER_REF_DESC" %]
+		<select class="stdedit" name="pref_ref" id="pref_ref">
+			[% FOREACH r = vuRefs %]
+			<option value="[% r %]" [% IF prefs.pref_ref == r %]selected[% END %]>[% r %] dBFS</option>
+			[% END %]
+		</select>
+	[% END %]
+
+	[% WRAPPER setting title="PLUGIN_VUMETER_DELAY" desc="PLUGIN_VUMETER_DELAY_DESC" %]
+		<div>[% "PLUGIN_VUMETER_DELAY_MATERIAL" | string %]:
+			<input type="number" class="stdedit" name="pref_materialDelay" id="pref_materialDelay" min="0" max="2000" step="10" size="6" value="[% prefs.pref_materialDelay | html %]"> ms</div>
+		<div>[% "PLUGIN_VUMETER_DELAY_TV" | string %]:
+			<input type="number" class="stdedit" name="pref_tvDelay" id="pref_tvDelay" min="0" max="2000" step="10" size="6" value="[% prefs.pref_tvDelay | html %]"> ms</div>
+	[% END %]
+
+	[% WRAPPER setting title="PLUGIN_VUMETER_RECORD" desc="PLUGIN_VUMETER_RECORD_DESC" %]
+		<input type="checkbox" name="pref_record" id="pref_record" value="1" [% IF prefs.pref_record %]checked[% END %]>
+		<label for="pref_record">[% "PLUGIN_VUMETER_RECORD_ON" | string %]</label>
+	[% END %]
+
+	[% WRAPPER setting title="PLUGIN_VUMETER_SERVICE" desc="PLUGIN_VUMETER_SERVICE_DESC" %]
+		<div>[% "PLUGIN_VUMETER_PORT" | string %]:
+			<input type="number" class="stdedit" name="pref_port" id="pref_port" min="1024" max="65535" size="6" value="[% prefs.pref_port | html %]"></div>
+		<div>
+		[% IF !vuPlayers.defined %][% "PLUGIN_VUMETER_NO_SERVICE" | string %]
+		[% ELSIF !vuPlayers.size %][% "PLUGIN_VUMETER_NO_PLAYERS" | string %]
+		[% ELSE %][% "PLUGIN_VUMETER_PLAYERS" | string %]: [% FOREACH p = vuPlayers %][% p.name | html %][% IF p.running %] ([% p.rate %] Hz)[% END %][% UNLESS loop.last %], [% END %][% END %]
+		[% END %]
+		</div>
+	[% END %]
+
+[% PROCESS settings/footer.html %]
