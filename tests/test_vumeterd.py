@@ -317,5 +317,71 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(e.exception.code, 404)
 
 
+def sine_stereo(freq, rate, frames, amp=32767, phase=0.0):
+    out = array.array('h')
+    for i in range(frames):
+        v = int(amp * math.sin(2 * math.pi * freq * i / rate + phase))
+        out.extend((v, v // 2))
+    return out
+
+
+class AnalysisTest(unittest.TestCase):
+    @unittest.skipIf(vu.np is None, 'numpy missing')
+    def test_spectrum_full_scale_sine(self):
+        sp = vu.spectrum(sine_stereo(1000, 44100, vu.FFT_N, amp=32767), 44100)
+        self.assertEqual(len(sp), vu.BANDS)
+        edges = vu.band_edges(44100)
+        b = next(i for i, (lo, hi) in enumerate(edges) if lo * 44100 / vu.FFT_N <= 1000 < hi * 44100 / vu.FFT_N)
+        # mono = (L + L/2)/2 = 0.75 of full scale -> -2.5 dB
+        self.assertAlmostEqual(sp[b], -2.5, delta=1.0)
+        self.assertLess(sp[0], -60)                     # 20 Hz: nothing
+        self.assertLess(sp[-1], -60)                    # 20 kHz: nothing
+
+    @unittest.skipIf(vu.np is None, 'numpy missing')
+    def test_spectrum_short_or_silent(self):
+        self.assertIsNone(vu.spectrum(array.array('h', [0] * 100), 44100))
+        self.assertEqual(set(vu.spectrum(array.array('h', [0] * (2 * vu.FFT_N)), 44100)), {-100})
+
+    def check_scope(self):
+        st = sine_stereo(441, 44100, 3000, amp=16384, phase=1.3)
+        sc = vu.scope(st, 44100)
+        self.assertEqual([len(sc[0]), len(sc[1])], [vu.SCOPE_POINTS, vu.SCOPE_POINTS])
+        self.assertLess(abs(sc[0][0]), 30)              # starts at a zero crossing
+        self.assertGreater(sc[0][3], sc[0][0])          # ... going up
+        self.assertEqual(max(sc[0]), 500)               # 0.5 of full scale
+        self.assertIsNone(vu.scope(array.array('h', [0] * 100), 44100))
+
+    def test_scope(self):
+        self.check_scope()
+
+    def test_scope_without_numpy(self):
+        saved, vu.np = vu.np, None
+        try:
+            self.check_scope()
+        finally:
+            vu.np = saved
+
+    def test_extras_only_when_asked(self):
+        d = tempfile.mkdtemp()
+        vis = FakeVis(d)
+        try:
+            svc = vu.Service(args(lms='http://127.0.0.1:9', shm=d))
+            svc.scan()
+            p = svc.player('')
+            now = time.monotonic()
+            p.tick(now)
+            p.want['scope'] = now
+            for _ in range(4):
+                vis.write(list(sine_stereo(441, 44100, 1500, amp=16384)))
+                p.tick(time.monotonic())
+            f = p.frames[-1]
+            self.assertIn('sc', f)
+            self.assertNotIn('sp', f)
+            self.assertNotIn('sc', vu.strip(f, ''))
+            self.assertIn('sc', vu.strip(f, 'scope'))
+        finally:
+            vis.close()
+
+
 if __name__ == '__main__':
     unittest.main()

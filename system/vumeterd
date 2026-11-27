@@ -13,6 +13,10 @@ Per player FPS times per second: peak and RMS of each channel (0..1 of full scal
   GET /levels?player=<mac>&since=N  JSON batch of frames after seq N (Cast plugin, polling)
 Frame: {"s": seq, "t": ms (wall clock when the samples went to the DAC), "p": [peakL, peakR],
         "r": [rmsL, rmsR], "on": 0|1, "rate": Hz, "dsd": 0|1}
+With ?mode=spectrum (needs numpy) a frame also has "sp": BANDS values in dBFS (-100..0, log bands
+20 Hz .. 20 kHz, a full-scale sine reads 0), with ?mode=scope "sc": [[L...], [R...]] (SCOPE_POINTS
+points of a SCOPE_MS window that starts at a rising zero crossing of L, -1000..1000 of full scale).
+They are computed only while some client asks for them.
 A screen shows each frame at t + a constant delay, so the meter keeps the same distance to the music
 however the frames travel (SSE, or Cast in batches).
 
@@ -21,7 +25,7 @@ without seeking, peak/RMS are collected into POINTS buckets by track position (f
 status) and stored with the Waveform plugin's `waveform put`, so the next time the
 waveform is there at once. Local files and CDs are left to Waveform and AudioCD.
 
-Only the Python standard library (3.12+ for math.sumprod).
+Only the Python standard library (3.12+ for math.sumprod); numpy (python3-numpy) for the spectrum.
 """
 import argparse
 import array
@@ -39,12 +43,24 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+try:
+    import numpy as np
+except ImportError:                # spectrum not available, the rest works
+    np = None
+
 VIS_SAMPLES = 16384          # VIS_BUF_SIZE in squeezelite output_vis.c
 VIS_BYTES = VIS_SAMPLES * 2
 POINTS = 400                 # same as the Waveform plugin
 FULL = 32768.0
 HISTORY = 5                  # seconds of frames kept for /levels
 IDLE_AFTER = 2               # seconds without new samples -> "on": 0
+RING_FRAMES = 8192           # stereo frames kept for the spectrum and the scope
+FFT_N = 4096                 # spectrum window (93 ms at 44.1 kHz)
+BANDS = 48                   # spectrum bands, log spaced 20 Hz .. 20 kHz
+SCOPE_MS = 20                # scope window (2 ms/div over 10 divisions)
+SCOPE_POINTS = 200
+WANT_FOR = 3                 # s: a mode is computed this long after the last request for it
+MODES = ('scope', 'spectrum')
 
 
 def log(*a):
@@ -140,6 +156,90 @@ def levels(samples):
     return pl, pr, msl, msr, n
 
 
+# ---------------------------------------------------------------- spectrum and scope
+
+_band_cache = {}
+
+
+def band_edges(rate, n=FFT_N, bands=BANDS):
+    """-> list of (lo_bin, hi_bin) for log bands 20 Hz .. min(20 kHz, 0.95 Nyquist)."""
+    key = (rate, n, bands)
+    if key in _band_cache:
+        return _band_cache[key]
+    top = min(20000.0, rate / 2 * 0.95)
+    edges = [20.0 * (top / 20.0) ** (i / bands) for i in range(bands + 1)]
+    res = []
+    for i in range(bands):
+        lo = int(edges[i] * n / rate)
+        hi = int(edges[i + 1] * n / rate)
+        if hi <= lo:                       # band narrower than a bin: the bin at its centre
+            c = int(round((edges[i] * edges[i + 1]) ** 0.5 * n / rate))
+            lo, hi = c, c + 1
+        res.append((lo, hi))
+    _band_cache[key] = res
+    return res
+
+
+_window_cache = {}
+
+
+def spectrum(stereo, rate, n=FFT_N, bands=BANDS):
+    """stereo: interleaved int16 sequence (at least n frames) -> list of band levels in dBFS
+    (int, -100..0; a full-scale sine reads 0), or None without numpy."""
+    if np is None or rate <= 0:
+        return None
+    a = np.asarray(stereo[-2 * n:], dtype=np.float64)
+    if len(a) < 2 * n:
+        return None
+    mono = (a[0::2] + a[1::2]) / 2.0
+    w = _window_cache.get(n)
+    if w is None:
+        w = _window_cache[n] = np.hanning(n)
+    amp = np.abs(np.fft.rfft(mono * w)) * 2.0 / w.sum() / FULL
+    out = []
+    for lo, hi in band_edges(rate, n, bands):
+        v = float(amp[lo:hi].max()) if hi <= len(amp) else 0.0
+        out.append(max(-100, min(0, int(round(20 * math.log10(v))))) if v > 1e-5 else -100)
+    return out
+
+
+def scope(stereo, rate, ms=SCOPE_MS, points=SCOPE_POINTS):
+    """stereo: interleaved int16 sequence -> [[L...], [R...]] (points each, -1000..1000) of a window of
+    `ms` that starts at a rising zero crossing of L (a steady picture, like a triggered scope); without a
+    crossing the newest window."""
+    frames = len(stereo) // 2
+    w = max(points, int(rate * ms / 1000))
+    if rate <= 0 or frames < w:
+        return None
+    lo = max(1, frames - 2 * w)
+    hi = frames - w                     # newest start that still leaves a full window
+    start = hi
+    hyst = 64                           # armed below -hyst, fires at the next sample >= 0 (no noise triggers)
+    if np is not None:
+        L = np.asarray(stereo[2 * (lo - 1):2 * (hi + 1):2], dtype=np.int32)
+        cross = np.nonzero((L[1:] >= 0) & (L[:-1] < 0))[0] + 1
+        if len(cross):
+            # a crossing counts when the signal went below -hyst since the previous one
+            mins = np.minimum.reduceat(L, np.r_[0, cross])[:len(cross)]
+            ok = cross[mins < -hyst]
+            if len(ok):
+                start = lo - 1 + int(ok[-1])
+    else:
+        armed = False
+        for i in range(lo, hi + 1):
+            v = stereo[2 * i]
+            if v < -hyst:
+                armed = True
+            elif armed and v >= 0 and stereo[2 * i - 2] < 0:
+                start, armed = i, False
+    out = [[], []]
+    for k in range(points):
+        j = start + int(k * w / points)
+        out[0].append(int(round(stereo[2 * j] * 1000 / FULL)))
+        out[1].append(int(round(stereo[2 * j + 1] * 1000 / FULL)))
+    return out
+
+
 # ---------------------------------------------------------------- LMS
 
 class LMS:
@@ -229,6 +329,11 @@ class Player:
         self.anchor = None            # (track position s, monotonic s) from the last LMS status
         self.playing = False
         self.recent = collections.deque()   # (monotonic, peak, sumsq, n) of the last seconds
+        self.ring = array.array('h')        # last RING_FRAMES stereo frames (spectrum, scope)
+        self.want = {}                      # mode -> monotonic time of the last request
+
+    def wants(self, mode, now=None):
+        return now is not None and now - self.want.get(mode, -1e9) < WANT_FOR
 
     def tick(self, now):
         running, rate, s = self.tap.read()
@@ -243,6 +348,11 @@ class Player:
                 n = 0
             else:
                 pl, pr, msl, msr, n = levels(s)
+                if self.want:
+                    self.ring.extend(s)
+                    extra = len(self.ring) - 2 * RING_FRAMES
+                    if extra > 0:
+                        del self.ring[:extra]
             frame = (pl, pr, msl, msr)
             if n:
                 self._record(now, max(pl, pr), (msl + msr) * n, 2 * n)
@@ -260,6 +370,17 @@ class Player:
             'rate': self.rate,
             'dsd': 1 if self.dsd else 0,
         }
+        if self.running and not self.dsd and len(self.ring):
+            if self.wants('spectrum', now):
+                sp = spectrum(self.ring, self.rate)
+                if sp is not None:
+                    out['sp'] = sp
+            if self.wants('scope', now):
+                sc = scope(self.ring, self.rate)
+                if sc is not None:
+                    out['sc'] = sc
+        elif not self.running and len(self.ring):
+            del self.ring[:]
         with self.cond:
             self.frames.append(out)
             self.cond.notify_all()
@@ -278,7 +399,16 @@ class Player:
             return [f for f in self.frames if f['s'] > seq]
 
     def info(self):
-        return {'id': self.mac, 'running': self.running, 'rate': self.rate, 'dsd': self.dsd}
+        return {'id': self.mac, 'running': self.running, 'rate': self.rate, 'dsd': self.dsd,
+                'spectrum': np is not None}
+
+
+def strip(frame, mode):
+    """frame for a client: only the extra data of its mode"""
+    if 'sp' not in frame and 'sc' not in frame:
+        return frame
+    keep = {'spectrum': 'sp', 'scope': 'sc'}.get(mode)
+    return {k: v for k, v in frame.items() if k not in ('sp', 'sc') or k == keep}
 
 
 class Service:
@@ -472,6 +602,9 @@ def make_handler(svc):
             u = urllib.parse.urlparse(self.path)
             q = urllib.parse.parse_qs(u.query)
             mac = (q.get('player') or [''])[0]
+            mode = (q.get('mode') or [''])[0]
+            if mode not in MODES:
+                mode = ''
             if u.path == '/players':
                 with svc.plock:
                     ps = list(svc.players.values())
@@ -486,16 +619,18 @@ def make_handler(svc):
                     since = int((q.get('since') or ['0'])[0])
                 except ValueError:
                     since = 0
-                frames = p.since(since)[-svc.args.fps:]
+                if mode:
+                    p.want[mode] = time.monotonic()
+                frames = [strip(f, mode) for f in p.since(since)[-svc.args.fps:]]
                 return self._json({'seq': p.seq, 'fps': svc.args.fps, 'frames': frames})
             if u.path == '/events':
                 p = svc.player(mac)
                 if not p:
                     return self._json({'error': 'no player'}, 404)
-                return self._events(p)
+                return self._events(p, mode)
             self._json({'error': 'not found'}, 404)
 
-        def _events(self, p):
+        def _events(self, p, mode=''):
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream')
             self.send_header('Cache-Control', 'no-store')
@@ -509,13 +644,15 @@ def make_handler(svc):
                 self.wfile.write(f'retry: 2000\ndata: {json.dumps({"fps": svc.args.fps})}\n\n'.encode())
                 self.wfile.flush()
                 while not svc.stop.is_set():
+                    if mode:
+                        p.want[mode] = time.monotonic()
                     with p.cond:
                         p.cond.wait(1.0)
                     frames = p.since(seq)
                     now = time.monotonic()
                     if frames:
                         seq = frames[-1]['s']
-                        f = frames[-1]
+                        f = strip(frames[-1], mode)
                         # idle player: one frame per second is enough
                         if f['on'] or now - last_send >= 1:
                             self.wfile.write(('data: ' + json.dumps(f, separators=(',', ':')) + '\n\n').encode())

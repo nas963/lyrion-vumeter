@@ -144,7 +144,8 @@
     }
 
     function connect(pid) {
-        var url = service() + "/events?player=" + encodeURIComponent(pid);
+        var mode = VUDraw.mode ? VUDraw.mode(cfg.material) : "";
+        var url = service() + "/events?player=" + encodeURIComponent(pid) + (mode ? "&mode=" + mode : "");
         if (es && esUrl == url) { return; }
         if (es) { es.close(); }
         esUrl = url;

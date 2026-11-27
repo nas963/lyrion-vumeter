@@ -1,6 +1,6 @@
 # VU Meter for Lyrion Music Server
 
-VU meters for the players that run on the server itself (squeezelite), for every source: CD, local library, Qobuz, TIDAL, radio. Shown in Material Skin and on the TV ([Cast Now Playing](https://github.com/nas963/lyrion-cast-nowplaying) 0.6+), as analog needles or LED bars. The look is chosen separately for Material and for the TV.
+VU meters for the players that run on the server itself (squeezelite), for every source: CD, local library, Qobuz, TIDAL, radio. Shown in Material Skin and on the TV ([Cast Now Playing](https://github.com/nas963/lyrion-cast-nowplaying) 0.6+), as analog needles, LED bars, an oscilloscope or a spectrum analyzer. The look is chosen separately for Material and for the TV.
 
 While a streamed track plays from start to end, its waveform is recorded and stored in the [Waveform](https://github.com/nas963/lyrion-waveform) plugin (0.5+), so the next time it is there at once, like for local files.
 
@@ -12,6 +12,7 @@ While a streamed track plays from start to end, its waveform is recorded and sto
   - `GET /events?player=<mac>`: Server-Sent Events, one frame per tick (Material Skin),
   - `GET /levels?player=<mac>&since=<seq>`: frames since a sequence number (Cast plugin, polling).
   It runs at the lowest CPU and I/O priority and uses about 2% of one core while a 44.1/48 kHz track plays.
+  With `&mode=scope` or `&mode=spectrum` the frames also carry the scope picture or the spectrum (FFT with numpy); these are computed only while some screen asks for them.
 - **The plugin** has the settings and puts a small marked block into `<prefs>/material-skin/custom.js` that loads `/plugins/VUMeter/material/vumeter-material.js`. Blocks added by other plugins are left untouched.
 - **Stream waveforms.** vumeterd follows each player's track in LMS. A streamed track (not a local file, not a CD) that plays from start to end without seeking is cut into 400 points (peak and RMS, like Waveform) and stored with `["waveform", "put", ...]`.
 
@@ -23,7 +24,7 @@ Settings > Plugins > VU Meter:
 
 | Setting | |
 |---|---|
-| Material Skin, TV | analog needles, bars (LED), or off |
+| Material Skin, TV | analog needles, bars (LED), oscilloscope (L and R over 20 ms, triggered, automatic gain), spectrum analyzer (48 bands 20 Hz..20 kHz, dBFS; needs python3-numpy), or off |
 | Reference level | RMS level shown as 0 VU on the needles. Automatic (default) follows the loudness of the recording, so loud passages sit around 0 VU on any master; a fixed level (-6..-24 dBFS) shows the real differences between recordings. The bars show dBFS. The red lamp lights at -0.1 dBFS. |
 | Display delay | levels are taken when the player sends the sound to the DAC, a little before it is heard. Material default 60 ms; the TV already lags by its network delay. |
 | Stream waveforms | record waveforms of streamed tracks for the Waveform plugin |

@@ -11,8 +11,8 @@ PLUGIN_VUMETER_MATERIAL
 	SR	Material Skin
 
 PLUGIN_VUMETER_MATERIAL_DESC
-	EN	Look of the VU meter on the Now Playing page in the browser. Wide window: under the track details; narrow window: over the bottom of the cover.
-	SR	Izgled VU metra na Now Playing strani u browseru. Široki prozor: ispod podataka o pesmi; uski prozor: preko donjeg dela omota.
+	EN	Look of the meter on the Now Playing page in the browser. Wide window: under the track details; narrow window: over the bottom of the cover. Oscilloscope: left and right channel over 20 ms, triggered like a lab scope, with automatic gain. Spectrum analyzer: 48 bands from 20 Hz to 20 kHz in dBFS (needs python3-numpy on the server).
+	SR	Izgled metra na Now Playing strani u browseru. Široki prozor: ispod podataka o pesmi; uski prozor: preko donjeg dela omota. Osciloskop: levi i desni kanal kroz 20 ms, okidan kao laboratorijski osciloskop, sa automatskim pojačanjem. Analizator spektra: 48 opsega od 20 Hz do 20 kHz u dBFS (na serveru treba python3-numpy).
 
 PLUGIN_VUMETER_TV
 	EN	TV (Cast Now Playing)
@@ -29,6 +29,14 @@ PLUGIN_VUMETER_STYLE_NEEDLES
 PLUGIN_VUMETER_STYLE_BARS
 	EN	Bars (LED)
 	SR	Trake (LED)
+
+PLUGIN_VUMETER_STYLE_SCOPE
+	EN	Oscilloscope
+	SR	Osciloskop
+
+PLUGIN_VUMETER_STYLE_SPECTRUM
+	EN	Spectrum analyzer
+	SR	Analizator spektra
 
 PLUGIN_VUMETER_STYLE_OFF
 	EN	Off

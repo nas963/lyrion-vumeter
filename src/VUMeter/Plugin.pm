@@ -12,7 +12,7 @@ package Plugins::VUMeter::Plugin;
 # u plugin Waveform (waveform put), pa je sledeci put odmah tu.
 #
 # CLI (JSON-RPC):
-#   vumeter config   -> material, tv (needles|bars|off), ref (auto ili dBFS za 0 VU), materialDelay, tvDelay (ms),
+#   vumeter config   -> material, tv (needles|bars|scope|spectrum|off), ref (auto ili dBFS za 0 VU), materialDelay, tvDelay (ms),
 #                       port (servisa), record (1 = snimaj talase strimova)
 
 use strict;
@@ -45,7 +45,7 @@ our %DEFAULTS = (
 	port          => 9095,
 	record        => 1,
 );
-our @STYLES = qw(needles bars off);
+our @STYLES = qw(needles bars scope spectrum off);
 
 sub initPlugin {
 	my $class = shift;
