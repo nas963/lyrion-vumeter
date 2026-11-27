@@ -4,7 +4,7 @@
     <title lang="EN">VU Meter</title>
   </details>
   <plugins>
-    <plugin name="VUMeter" version="0.1.1" minTarget="8.0" maxTarget="*">
+    <plugin name="VUMeter" version="0.1.2" minTarget="8.0" maxTarget="*">
       <title lang="EN">VU Meter</title>
       <title lang="SR">VU metar</title>
       <desc lang="EN">VU meters for players running on this server (squeezelite), for every source: CD, library, Qobuz, TIDAL, radio. Shown in Material Skin and on the TV (Cast Now Playing), as analog needles or bars. Also records the waveform of streamed tracks for the Waveform plugin.</desc>
@@ -12,8 +12,8 @@
       <creator>nas963</creator>
       <category>tools</category>
       <link>https://github.com/nas963/lyrion-vumeter</link>
-      <url>https://github.com/nas963/lyrion-vumeter/releases/download/v0.1.1/VUMeter-0.1.1.zip</url>
-      <sha>3a189c9a3f69c0db9cf434b74faed3a1b551f6a4</sha>
+      <url>https://github.com/nas963/lyrion-vumeter/releases/download/v0.1.2/VUMeter-0.1.2.zip</url>
+      <sha>d329530226599e2f150e87a33790219b6819bae0</sha>
     </plugin>
   </plugins>
 </extensions>
