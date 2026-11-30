@@ -62,7 +62,7 @@ sub initPlugin {
 	Slim::Control::Request::addDispatch([ 'vumeter', 'config' ], [ 0, 1, 0, \&_cli_config ]);
 
 	my $mdir = File::Spec->catdir(Slim::Utils::Prefs::dir(), 'material-skin');
-	eval { Plugins::VUMeter::MaterialBridge::install($mdir, version()); 1 } or $log->error("Material Skin blok nije postavljen: $@");
+	eval { Plugins::VUMeter::MaterialBridge::install($mdir, version()); 1 } or $log->error("Material Skin block not installed: $@");
 }
 
 sub getDisplayName { 'PLUGIN_VUMETER' }
