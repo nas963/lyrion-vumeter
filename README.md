@@ -2,6 +2,8 @@
 
 VU meters for the players that run on the server itself (squeezelite), for every source: CD, local library, Qobuz, TIDAL, radio. Shown in Material Skin and on the TV ([Cast Now Playing](https://github.com/nas963/lyrion-cast-nowplaying) 0.6+), as analog needles, LED bars, an oscilloscope or a spectrum analyzer. The look is chosen separately for Material and for the TV.
 
+**Discussion and support:** [Lyrion forum thread](https://forums.lyrion.org/forum/user-forums/3rd-party-software/1844522-announce-vu-meter-vu-needles-led-bars-scope-and-spectrum-in-material-skin) · Bug reports: [GitHub issues](https://github.com/nas963/lyrion-vumeter/issues)
+
 ![Material Skin Now Playing with analog VU needles](docs/material-needles.jpg)
 
 | LED bars | Oscilloscope | Spectrum analyzer |
