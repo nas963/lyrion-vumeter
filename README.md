@@ -2,6 +2,14 @@
 
 VU meters for the players that run on the server itself (squeezelite), for every source: CD, local library, Qobuz, TIDAL, radio. Shown in Material Skin and on the TV ([Cast Now Playing](https://github.com/nas963/lyrion-cast-nowplaying) 0.6+), as analog needles, LED bars, an oscilloscope or a spectrum analyzer. The look is chosen separately for Material and for the TV.
 
+![Material Skin Now Playing with analog VU needles](docs/material-needles.jpg)
+
+| LED bars | Oscilloscope | Spectrum analyzer |
+|---|---|---|
+| ![LED bars](docs/material-bars.jpg) | ![Oscilloscope](docs/material-scope.jpg) | ![Spectrum analyzer](docs/material-spectrum.jpg) |
+
+*Material Skin on a wide window. The waveform and the DR value come from the [Waveform](https://github.com/nas963/lyrion-waveform) plugin. Album: Nine Inch Nails – Ghosts I–IV ([CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/us/)).*
+
 While a streamed track plays from start to end, its waveform is recorded and stored in the [Waveform](https://github.com/nas963/lyrion-waveform) plugin (0.5+), so the next time it is there at once, like for local files.
 
 ## How it works
@@ -29,6 +37,8 @@ Settings > Plugins > VU Meter:
 | Display delay | levels are taken when the player sends the sound to the DAC, a little before it is heard. Material default 60 ms; the TV already lags by its network delay. |
 | Stream waveforms | record waveforms of streamed tracks for the Waveform plugin |
 | VU service | port, and which players the service sees |
+
+<img src="docs/vumeter-settings.png" alt="VU Meter settings page" width="550">
 
 In Material, a wide window shows the meters under the track details, a narrow one over the bottom of the cover. Material over https cannot reach the http service, so it shows no meter.
 
