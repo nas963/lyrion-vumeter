@@ -48,16 +48,32 @@ JSON-RPC: `["vumeter", "config"]` returns `material`, `tv`, `ref`, `materialDela
 
 ## Install
 
-On Audio$OS nothing is needed. Elsewhere (Linux with squeezelite on the same machine as LMS):
+On Audio$OS nothing is needed. Elsewhere you need Linux with squeezelite on the same machine as LMS, and Python 3.12 or newer (`python3 --version`). python3-numpy is only needed for the spectrum analyzer.
 
-1. Start squeezelite with `-v`.
-2. Install the service:
+1. **squeezelite with `-v`.** Add `-v` to the squeezelite options. While something plays, `ls /dev/shm/` should show a file named `squeezelite-` followed by the player's MAC address.
+2. **The plugin.** In LMS, Settings > Plugins, add the repository `https://nas963.github.io/lyrion-vumeter/repo.xml`, enable **VU Meter** and restart LMS.
+3. **The vumeterd service.** It is a single Python file, `system/vumeterd` in this repository. It is not part of the plugin that LMS installs, so it is downloaded separately:
    ```
-   sudo install -D -m 755 system/vumeterd /usr/local/lib/vumeter/vumeterd
-   sudo install -m 644 system/vumeterd.service /etc/systemd/system/
-   sudo systemctl enable --now vumeterd
+   sudo mkdir -p /usr/local/lib/vumeter
+   sudo curl -fsSL -o /usr/local/lib/vumeter/vumeterd https://raw.githubusercontent.com/nas963/lyrion-vumeter/main/system/vumeterd
+   sudo chmod 755 /usr/local/lib/vumeter/vumeterd
    ```
-3. In LMS, Settings > Plugins, add the repository `https://nas963.github.io/lyrion-vumeter/repo.xml`, enable **VU Meter** and restart LMS.
+   First try it in a terminal while something plays: `python3 /usr/local/lib/vumeter/vumeterd -v` prints the port and the players it finds, and `curl http://localhost:9095/players` in a second terminal should list your player. Stop it with Ctrl+C.
+
+   Then start it at boot:
+   - **With systemd** (Debian, Ubuntu and most other distributions):
+     ```
+     sudo curl -fsSL -o /etc/systemd/system/vumeterd.service https://raw.githubusercontent.com/nas963/lyrion-vumeter/main/system/vumeterd.service
+     sudo systemctl enable --now vumeterd
+     ```
+     The unit runs it as `nobody` at the lowest CPU and I/O priority.
+   - **Without systemd:** add this line to the system's startup script (whatever your system uses to start programs at boot, after squeezelite):
+     ```
+     nice -n 19 python3 /usr/local/lib/vumeter/vumeterd &
+     ```
+     It needs no root rights: it only reads `/dev/shm` and talks to LMS over HTTP, so if the system allows it, run it as an ordinary user.
+
+Options: `--port` (default 9095), `--lms` (default `http://127.0.0.1:9000`), `--fps` (default 30), `--no-record` (do not record stream waveforms), `-v` (print what it does). The same settings can be given as the environment variables `VUMETER_PORT`, `VUMETER_LMS` and `VUMETER_FPS`; with systemd, put them in `/etc/default/vumeterd`.
 
 ## Development
 
