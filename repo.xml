@@ -4,7 +4,7 @@
     <title lang="EN">VU Meter</title>
   </details>
   <plugins>
-    <plugin name="VUMeter" version="0.2.2" minTarget="8.0" maxTarget="*">
+    <plugin name="VUMeter" version="0.2.2" target="unix" minTarget="8.0" maxTarget="*">
       <title lang="EN">VU Meter</title>
       <title lang="SR">VU metar</title>
       <desc lang="EN">VU meters for players running on this server (squeezelite), for every source: CD, library, Qobuz, TIDAL, radio. Shown in Material Skin and on the TV (Cast Now Playing), as analog needles or bars. Also records the waveform of streamed tracks for the Waveform plugin.</desc>
