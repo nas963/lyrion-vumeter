@@ -1,7 +1,7 @@
 package Plugins::VUMeter::Settings;
 
-# Podesavanja: izgled VU metra posebno za Material i za TV (kazaljke, trake, iskljuceno), referentni nivo,
-# kasnjenje prikaza, snimanje talasa strimova; stanje servisa vumeterd.
+# Settings: VU meter look separately for Material and for TV (needles, bars, off), reference level,
+# display delay, waveform recording of streams; state of the vumeterd service.
 
 use strict;
 use warnings;
@@ -49,7 +49,7 @@ sub handler {
 	return $class->SUPER::handler($client, $params, @rest);
 }
 
-# plejeri koje servis vidi (squeezelite sa -v na ovom racunaru), ili undef ako servis ne odgovara
+# players the service sees (squeezelite with -v on this machine), or undef if the service does not respond
 sub _players {
 	my ($port) = @_;
 	my $http = Slim::Networking::SimpleSyncHTTP->new({ timeout => 2 });

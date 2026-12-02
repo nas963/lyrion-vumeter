@@ -1,19 +1,19 @@
 package Plugins::VUMeter::Plugin;
 
-# VU metar za plejere koji rade na samom serveru (squeezelite): nivoi zvuka koji upravo svira, za svaki
-# izvor (CD, biblioteka, Qobuz, TIDAL, radio). Nivoe daje servis vumeterd (system/, na Audio$OS-u je
-# ugradjen), koji cita deljenu memoriju squeezelite-a pokrenutog sa -v; zvuk se ne dira.
+# VU meter for players running on the server itself (squeezelite): levels of what is playing right now, for every
+# source (CD, library, Qobuz, TIDAL, radio). Levels come from the vumeterd service (system/, built into
+# Audio$OS), which reads the shared memory of squeezelite started with -v; the audio is not touched.
 #
-# Prikaz: Material Skin (HTML/EN/plugins/VUMeter/material/vumeter-material.js, ucitava ga blok u
-# <prefs>/material-skin/custom.js) i TV preko plugina Cast Now Playing. Za svaki se posebno bira izgled:
-# analogne kazaljke ili trake (LED), ili iskljuceno.
+# Display: Material Skin (HTML/EN/plugins/VUMeter/material/vumeter-material.js, loaded by a block in
+# <prefs>/material-skin/custom.js) and TV via the Cast Now Playing plugin. The look is chosen separately for each:
+# analog needles or bars (LED), or off.
 #
-# Servis usput snima talasni oblik pesama sa strimova (Qobuz, TIDAL...) dok pesma svira cela, i upisuje ga
-# u plugin Waveform (waveform put), pa je sledeci put odmah tu.
+# Along the way the service records the waveform of tracks from streams (Qobuz, TIDAL...) while a track plays in full, and writes it
+# to the Waveform plugin (waveform put), so next time it is there right away.
 #
 # CLI (JSON-RPC):
-#   vumeter config   -> material, tv (needles|bars|scope|spectrum|off), ref (auto ili dBFS za 0 VU), materialDelay, tvDelay (ms),
-#                       port (servisa), record (1 = snimaj talase strimova)
+#   vumeter config   -> material, tv (needles|bars|scope|spectrum|off), ref (auto or dBFS for 0 VU), materialDelay, tvDelay (ms),
+#                       port (of the service), record (1 = record stream waveforms)
 
 use strict;
 use warnings;
@@ -50,7 +50,7 @@ our @STYLES = qw(needles bars scope spectrum off);
 sub initPlugin {
 	my $class = shift;
 	$prefs->init({ %DEFAULTS });
-	# 0.1.0 je imao fiksnih -14 dBFS: kazaljka je na glasnim snimcima stalno iza +3; prelazak na auto
+	# 0.1.0 had a fixed -14 dBFS: on loud recordings the needle sat past +3 all the time; switch to auto
 	$prefs->migrate(1, sub { $prefs->set('ref', 'auto') if ($prefs->get('ref') // '') eq '-14'; 1 });
 	$class->SUPER::initPlugin(@_);
 
@@ -67,13 +67,13 @@ sub initPlugin {
 
 sub getDisplayName { 'PLUGIN_VUMETER' }
 
-# verzija iz install.xml (u razvojnoj kopiji 0.0.0)
+# version from install.xml (0.0.0 in the dev copy)
 sub version {
 	my $d = eval { Slim::Utils::PluginManager->dataForPlugin(__PACKAGE__) } || {};
 	return $d->{version} // '';
 }
 
-# config() -> podesavanja (proverena), za CLI i za Cast plugin
+# config() -> settings (validated), for the CLI and for the Cast plugin
 sub config {
 	my %c;
 	for my $k (keys %DEFAULTS) {

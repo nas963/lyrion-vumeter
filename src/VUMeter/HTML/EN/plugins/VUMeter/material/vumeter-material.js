@@ -1,20 +1,20 @@
 /**
- * VUMeter: VU metar na Material Skin "Now Playing" strani. Ucitava je custom.js koji postavlja plugin VUMeter.
+ * VUMeter: VU meter on the Material Skin "Now Playing" page. Loaded by the custom.js that the VUMeter plugin sets up.
  *
- * Podesavanja (izgled: kazaljke ili trake, referentni nivo, kasnjenje) daje LMS (["vumeter", "config"]).
- * Nivoi stizu direktno od servisa vumeterd (http://<server>:<port>/events?player=<mac>, Server-Sent Events),
- * samo za plejer koji servis vidi (squeezelite sa -v na serveru). Za druge plejere, preko https-a, ili kad
- * je VU iskljucen za Material, strana ostaje ista kao pre.
+ * Settings (look: needles or bars, reference level, delay) come from LMS (["vumeter", "config"]).
+ * Levels come straight from the vumeterd service (http://<server>:<port>/events?player=<mac>, Server-Sent Events),
+ * only for a player the service sees (squeezelite with -v on the server). For other players, over https, or when
+ * VU is off for Material, the page stays as it was.
  *
- * Mesto: siroki prozor ispod naslova/izvodjaca/albuma; uski prozor preko donjeg dela omota.
- * Crta vu-draw.js (isti kod kao na TV-u).
+ * Placement: wide window below title/artist/album; narrow window over the bottom part of the cover.
+ * Drawn by vu-draw.js (same code as on the TV).
  */
 (function () {
     'use strict';
 
     var BASE = "/plugins/VUMeter/material/";
-    // vu-draw.js dobija isti ?v= kao ova skripta (verzija plugina iz custom.js bloka): posle azuriranja
-    // browser ne uzima staru verziju iz kesa
+    // vu-draw.js gets the same ?v= as this script (plugin version from the custom.js block): after an update
+    // the browser does not take the old version from its cache
     var VER = (function () {
         var s = document.currentScript && document.currentScript.src || "";
         var m = /[?&]v=([^&]+)/.exec(s);
@@ -23,7 +23,7 @@
     var WAIT_MS = 200;
     var WAIT_LIMIT = 300;
     var TICK_MS = 500;
-    var CONFIG_MS = 5000;      // promena izgleda u podesavanjima stize za par sekundi, bez osvezavanja strane
+    var CONFIG_MS = 5000;      // a look change in settings arrives within a few seconds, without reloading the page
     var PLAYERS_MS = 15000;
 
     var cfg = null, cfgAt = 0, cfgBusy = false;
@@ -52,7 +52,7 @@
     }
 
     function service() {
-        // Material preko https-a: browser ne dozvoljava http servis (mixed content)
+        // Material over https: the browser does not allow the http service (mixed content)
         if (!cfg || "https:" == location.protocol) { return null; }
         return "http://" + location.hostname + ":" + cfg.port;
     }
@@ -198,7 +198,7 @@
     function waitForMaterial(attempt) {
         if (missingGlobals().length || !app.$store) {
             if (attempt >= WAIT_LIMIT) {
-                console.warn("VUMeter: Material Skin nije spreman");
+                console.warn("VUMeter: Material Skin is not ready");
                 return;
             }
             setTimeout(function () { waitForMaterial(attempt + 1); }, WAIT_MS);

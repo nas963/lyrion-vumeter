@@ -17,140 +17,140 @@ JS
 
 sub count { my ($t, $re) = @_; my $n = () = $t =~ /$re/g; return $n }
 
-# prazan custom.js
+# empty custom.js
 my $m = Plugins::VUMeter::MaterialBridge::merge_custom_js('');
-is count($m, qr{^// VUMeter start$}m), 1, 'prazan: start marker jednom';
-is count($m, qr{^// VUMeter end$}m), 1, 'prazan: end marker jednom';
-like $m, qr{/plugins/VUMeter/material/vumeter-material\.js\?v=-" \+ Math\.floor\(Date\.now\(\) / 3600000\)}, 'blok ucitava skriptu sa satom (bez verzije)';
-like Plugins::VUMeter::MaterialBridge::merge_custom_js('', '0.1.2'), qr{vumeter-material\.js\?v=0\.1\.2-"}, 'blok nosi verziju plugina';
-unlike Plugins::VUMeter::MaterialBridge::merge_custom_js('', 'x";alert(1)'), qr{alert}, 'verzija se ne ubacuje sirova';
+is count($m, qr{^// VUMeter start$}m), 1, 'empty: start marker once';
+is count($m, qr{^// VUMeter end$}m), 1, 'empty: end marker once';
+like $m, qr{/plugins/VUMeter/material/vumeter-material\.js\?v=-" \+ Math\.floor\(Date\.now\(\) / 3600000\)}, 'block loads the script with the hour (no version)';
+like Plugins::VUMeter::MaterialBridge::merge_custom_js('', '0.1.2'), qr{vumeter-material\.js\?v=0\.1\.2-"}, 'block carries the plugin version';
+unlike Plugins::VUMeter::MaterialBridge::merge_custom_js('', 'x";alert(1)'), qr{alert}, 'version is not inserted raw';
 
-# tekst koji vec ima Unified Music blok
+# text that already has a Unified Music block
 my $both = Plugins::VUMeter::MaterialBridge::merge_custom_js($um);
-is count($both, qr{^// UnifiedMusic start$}m), 1, 'UM blok prisutan';
-is count($both, qr{^// UnifiedMusic end$}m), 1, 'UM kraj prisutan';
-is count($both, qr{^// VUMeter start$}m), 1, 'nas blok tacno jednom';
-is index($both, $um), 0, 'UM blok netaknut (bajt po bajt, na pocetku)';
+is count($both, qr{^// UnifiedMusic start$}m), 1, 'UM block present';
+is count($both, qr{^// UnifiedMusic end$}m), 1, 'UM end present';
+is count($both, qr{^// VUMeter start$}m), 1, 'our block exactly once';
+is index($both, $um), 0, 'UM block untouched (byte for byte, at the start)';
 
-# ponovljen merge je idempotentan
+# repeated merge is idempotent
 my $again = Plugins::VUMeter::MaterialBridge::merge_custom_js($both);
-is $again, $both, 'ponovljen merge ne menja tekst';
-is count($again, qr{^// VUMeter start$}m), 1, 'i dalje jednom';
+is $again, $both, 'repeated merge does not change the text';
+is count($again, qr{^// VUMeter start$}m), 1, 'still once';
 
-# korisnicki kod ispred ostaje
-my $user = "// moj kod\nvar x = 1;\n";
+# user code in front stays
+my $user = "// my code\nvar x = 1;\n";
 my $mixed = Plugins::VUMeter::MaterialBridge::merge_custom_js($user . $um);
-like $mixed, qr/\A\Q$user$um\E/, 'korisnicki kod i UM ostaju ispred naseg bloka';
-is Plugins::VUMeter::MaterialBridge::merge_custom_js($mixed), $mixed, 'idempotentno i sa korisnickim kodom';
+like $mixed, qr/\A\Q$user$um\E/, 'user code and UM stay in front of our block';
+is Plugins::VUMeter::MaterialBridge::merge_custom_js($mixed), $mixed, 'idempotent with user code too';
 
-# nas blok usred teksta (iza njega ima koda): ostaje tacno jednom
-my $mid = Plugins::VUMeter::MaterialBridge::merge_custom_js($both . "// kasnije\n");
-is count($mid, qr{^// VUMeter start$}m), 1, 'nas blok jednom i kad iza ima koda';
-like $mid, qr{// kasnije\n}, 'kod iza bloka ostaje';
-is count($mid, qr{^// UnifiedMusic start$}m), 1, 'UM jednom';
+# our block in the middle of the text (code after it): stays exactly once
+my $mid = Plugins::VUMeter::MaterialBridge::merge_custom_js($both . "// later\n");
+is count($mid, qr{^// VUMeter start$}m), 1, 'our block once even with code after it';
+like $mid, qr{// later\n}, 'code after the block stays';
+is count($mid, qr{^// UnifiedMusic start$}m), 1, 'UM once';
 
-# remove uklanja samo nas
-is Plugins::VUMeter::MaterialBridge::remove_custom_js($both), $um, 'remove: ostaje samo UM blok, bajt po bajt';
-is Plugins::VUMeter::MaterialBridge::remove_custom_js($m), '', 'remove: prazan ostatak';
-is Plugins::VUMeter::MaterialBridge::remove_custom_js($um), $um, 'remove: bez naseg bloka nista se ne menja';
-is Plugins::VUMeter::MaterialBridge::remove_custom_js(undef), '', 'remove: undef -> prazno';
-is Plugins::VUMeter::MaterialBridge::remove_custom_js($user . $both . "// kraj\n"), $user . $um . "// kraj\n", 'remove u sredini teksta';
+# remove removes only ours
+is Plugins::VUMeter::MaterialBridge::remove_custom_js($both), $um, 'remove: only the UM block stays, byte for byte';
+is Plugins::VUMeter::MaterialBridge::remove_custom_js($m), '', 'remove: empty leftover';
+is Plugins::VUMeter::MaterialBridge::remove_custom_js($um), $um, 'remove: without our block nothing changes';
+is Plugins::VUMeter::MaterialBridge::remove_custom_js(undef), '', 'remove: undef -> empty';
+is Plugins::VUMeter::MaterialBridge::remove_custom_js($user . $both . "// end\n"), $user . $um . "// end\n", 'remove in the middle of the text';
 
-# obrnut redosled: nas blok pa UM
+# reversed order: our block, then UM
 my $rev = Plugins::VUMeter::MaterialBridge::merge_custom_js('') . $um;
-is Plugins::VUMeter::MaterialBridge::remove_custom_js($rev), $um, 'remove: nas blok ispred UM';
+is Plugins::VUMeter::MaterialBridge::remove_custom_js($rev), $um, 'remove: our block in front of UM';
 
-# install/uninstall nad pravim folderom
+# install/uninstall on a real folder
 {
 	use File::Temp qw(tempdir);
 	my $d = tempdir(CLEANUP => 1) . '/material-skin';
 	sub slurp { open my $f, '<:raw', $_[0] or die "$_[0]: $!"; local $/; return <$f> }
 	sub spew { open my $f, '>:raw', $_[0] or die "$_[0]: $!"; print {$f} $_[1]; close $f }
 
-	is Plugins::VUMeter::MaterialBridge::uninstall($d), 0, 'uninstall bez fajla: nista, ne pravi fajl';
-	ok !-e "$d/custom.js", 'fajl nije napravljen';
-	is Plugins::VUMeter::MaterialBridge::install($d), 1, 'install pravi folder i fajl';
-	is count(slurp("$d/custom.js"), qr{^// VUMeter start$}m), 1, 'blok u fajlu';
-	is Plugins::VUMeter::MaterialBridge::install($d), 0, 'ponovni install ne menja fajl';
+	is Plugins::VUMeter::MaterialBridge::uninstall($d), 0, 'uninstall without a file: nothing, does not create the file';
+	ok !-e "$d/custom.js", 'file not created';
+	is Plugins::VUMeter::MaterialBridge::install($d), 1, 'install creates the folder and the file';
+	is count(slurp("$d/custom.js"), qr{^// VUMeter start$}m), 1, 'block in the file';
+	is Plugins::VUMeter::MaterialBridge::install($d), 0, 'repeated install does not change the file';
 
 	spew("$d/custom.js", $um);
 	Plugins::VUMeter::MaterialBridge::install($d);
 	my $f = slurp("$d/custom.js");
-	is index($f, $um), 0, 'install: UM blok netaknut';
-	is count($f, qr{^// VUMeter start$}m), 1, 'install: nas blok jednom';
-	is Plugins::VUMeter::MaterialBridge::uninstall($d), 1, 'uninstall menja fajl';
-	is slurp("$d/custom.js"), $um, 'uninstall: ostaje samo UM blok';
+	is index($f, $um), 0, 'install: UM block untouched';
+	is count($f, qr{^// VUMeter start$}m), 1, 'install: our block once';
+	is Plugins::VUMeter::MaterialBridge::uninstall($d), 1, 'uninstall changes the file';
+	is slurp("$d/custom.js"), $um, 'uninstall: only the UM block stays';
 
-	spew("$d/custom.js", "var bez_novog_reda = 1;");
+	spew("$d/custom.js", "var no_trailing_newline = 1;");
 	Plugins::VUMeter::MaterialBridge::install($d);
-	like slurp("$d/custom.js"), qr{^// VUMeter start$}m, 'blok pocinje u novom redu i kad fajl nema zavrsni newline';
+	like slurp("$d/custom.js"), qr{^// VUMeter start$}m, 'block starts on a new line even when the file has no trailing newline';
 }
 
-# robusnost markera
+# marker robustness
 {
 	my $crlf = $um;
 	$crlf =~ s/\n/\r\n/g;
 	my $mc = Plugins::VUMeter::MaterialBridge::merge_custom_js($crlf);
-	is count($mc, qr{^// VUMeter start\r?$}m), 1, 'CRLF: nas blok jednom';
+	is count($mc, qr{^// VUMeter start\r?$}m), 1, 'CRLF: our block once';
 	my $our = Plugins::VUMeter::MaterialBridge::merge_custom_js('');
 	(my $our_crlf = $our) =~ s/\n/\r\n/g;
-	is Plugins::VUMeter::MaterialBridge::remove_custom_js($crlf . $our_crlf), $crlf, 'CRLF: remove uklanja nas blok';
-	is count(Plugins::VUMeter::MaterialBridge::merge_custom_js($crlf . $our_crlf), qr{// VUMeter start}), 1, 'CRLF: merge ne duplira';
+	is Plugins::VUMeter::MaterialBridge::remove_custom_js($crlf . $our_crlf), $crlf, 'CRLF: remove removes our block';
+	is count(Plugins::VUMeter::MaterialBridge::merge_custom_js($crlf . $our_crlf), qr{// VUMeter start}), 1, 'CRLF: merge does not duplicate';
 
-	# start marker bez kraja (npr. rucno pokvaren fajl)
+	# start marker without end (for example a hand-broken file)
 	(my $iife_only = $our) =~ s{\A// VUMeter start\n}{};
 	$iife_only =~ s{// VUMeter end\n\z}{};
 	my $dangling = "// VUMeter start\n" . $iife_only;
-	is Plugins::VUMeter::MaterialBridge::remove_custom_js($user . $dangling . $um), $user . $um, 'start bez kraja: uklonjen sa svojim kodom, UM ostaje';
+	is Plugins::VUMeter::MaterialBridge::remove_custom_js($user . $dangling . $um), $user . $um, 'start without end: removed with its code, UM stays';
 	my $mg = Plugins::VUMeter::MaterialBridge::merge_custom_js($user . $dangling . $um);
-	is count($mg, qr{// VUMeter start}), 1, 'start bez kraja: merge ne duplira';
-	is count($mg, qr{^// UnifiedMusic start$}m), 1, 'start bez kraja: UM jednom';
-	is Plugins::VUMeter::MaterialBridge::remove_custom_js($user . "// VUMeter start\n" . $um), $user . $um, 'sam marker bez koda: samo marker se uklanja';
-	is Plugins::VUMeter::MaterialBridge::remove_custom_js($user . "// VUMeter end\n"), $user, 'end bez starta: marker se uklanja';
-	is count(Plugins::VUMeter::MaterialBridge::merge_custom_js($user . "// VUMeter start"), qr{// VUMeter start}), 1, 'start na kraju bez novog reda';
+	is count($mg, qr{// VUMeter start}), 1, 'start without end: merge does not duplicate';
+	is count($mg, qr{^// UnifiedMusic start$}m), 1, 'start without end: UM once';
+	is Plugins::VUMeter::MaterialBridge::remove_custom_js($user . "// VUMeter start\n" . $um), $user . $um, 'bare marker without code: only the marker is removed';
+	is Plugins::VUMeter::MaterialBridge::remove_custom_js($user . "// VUMeter end\n"), $user, 'end without start: the marker is removed';
+	is count(Plugins::VUMeter::MaterialBridge::merge_custom_js($user . "// VUMeter start"), qr{// VUMeter start}), 1, 'start at the end without a newline';
 }
 
-# bezbedan upis
+# safe write
 SKIP: {
 	use File::Temp qw(tempdir);
-	skip 'root zaobilazi dozvole', 10 if $> == 0;
+	skip 'root bypasses permissions', 10 if $> == 0;
 	my $d = tempdir(CLEANUP => 1);
 	my $file = "$d/custom.js";
 	my $slurp = sub { open my $f, '<:raw', $_[0] or die "$_[0]: $!"; local $/; return <$f> };
 	my $spew = sub { open my $f, '>:raw', $_[0] or die "$_[0]: $!"; print {$f} $_[1]; close $f };
 
-	# nepročitan postojeci fajl: izuzetak, fajl nedirnut
+	# unreadable existing file: exception, file untouched
 	$spew->($file, $um);
 	chmod 0000, $file;
-	ok !eval { Plugins::VUMeter::MaterialBridge::install($d); 1 }, 'install nad necitljivim fajlom baca izuzetak';
-	like $@, qr/custom\.js/, 'poruka pominje fajl';
-	ok !eval { Plugins::VUMeter::MaterialBridge::uninstall($d); 1 }, 'uninstall nad necitljivim fajlom baca izuzetak';
+	ok !eval { Plugins::VUMeter::MaterialBridge::install($d); 1 }, 'install over an unreadable file throws an exception';
+	like $@, qr/custom\.js/, 'message mentions the file';
+	ok !eval { Plugins::VUMeter::MaterialBridge::uninstall($d); 1 }, 'uninstall over an unreadable file throws an exception';
 	chmod 0644, $file;
-	is $slurp->($file), $um, 'necitljiv fajl: sadrzaj (UM blok) netaknut';
-	is_deeply [ glob("$d/*.vumeter.*") ], [], 'nema privremenih fajlova';
+	is $slurp->($file), $um, 'unreadable file: content (UM block) untouched';
+	is_deeply [ glob("$d/*.vumeter.*") ], [], 'no temp files';
 
-	# neuspesan upis (folder bez dozvole za pisanje): original ostaje
+	# failed write (folder without write permission): the original stays
 	chmod 0555, $d;
-	ok !eval { Plugins::VUMeter::MaterialBridge::install($d); 1 }, 'neuspesan upis baca izuzetak';
+	ok !eval { Plugins::VUMeter::MaterialBridge::install($d); 1 }, 'failed write throws an exception';
 	chmod 0755, $d;
-	is $slurp->($file), $um, 'neuspesan upis: original netaknut';
-	is_deeply [ glob("$d/*.vumeter.*") ], [], 'neuspesan upis: nema privremenih fajlova';
+	is $slurp->($file), $um, 'failed write: original untouched';
+	is_deeply [ glob("$d/*.vumeter.*") ], [], 'failed write: no temp files';
 
-	# mod se cuva
+	# file mode is kept
 	chmod 0640, $file;
 	Plugins::VUMeter::MaterialBridge::install($d);
-	is sprintf('%04o', (stat $file)[2] & 07777), '0640', 'mod postojeceg fajla se cuva';
-	like $slurp->($file), qr{^// VUMeter start$}m, 'upis uspeo';
+	is sprintf('%04o', (stat $file)[2] & 07777), '0640', 'mode of an existing file is kept';
+	like $slurp->($file), qr{^// VUMeter start$}m, 'write succeeded';
 }
 
-# JS skripta (u run-tests.sh plugin je u $LIB/Plugins/VUMeter)
+# JS script (in run-tests.sh the plugin is in $LIB/Plugins/VUMeter)
 (my $js = $INC{'Plugins/VUMeter/MaterialBridge.pm'}) =~ s{MaterialBridge\.pm\z}{HTML/EN/plugins/VUMeter/material/vumeter-material.js};
-ok -f $js, 'vumeter-material.js postoji';
+ok -f $js, 'vumeter-material.js exists';
 open my $fh, '<:encoding(UTF-8)', $js or die "$js: $!";
 my $src = do { local $/; <$fh> };
-like $src, qr{"vumeter", "config"}, 'skripta cita podesavanja od LMS-a';
-like $src, qr{.np-page}, 'skripta prati Material Now Playing stranu';
-like $src, qr{EventSource}, 'skripta prima nivoe od servisa';
-unlike $src, qr{UnifiedMusic|unified|AudioCD}i, 'skripta ne dira druge pluginove';
+like $src, qr{"vumeter", "config"}, 'script reads settings from LMS';
+like $src, qr{.np-page}, 'script follows the Material Now Playing page';
+like $src, qr{EventSource}, 'script receives levels from the service';
+unlike $src, qr{UnifiedMusic|unified|AudioCD}i, 'script does not touch other plugins';
 
 done_testing;

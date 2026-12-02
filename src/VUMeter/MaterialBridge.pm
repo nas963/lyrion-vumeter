@@ -1,8 +1,8 @@
 package Plugins::VUMeter::MaterialBridge;
 
-# Blok koji Material-ov custom.js koristi da ucita nasu skriptu (VU metar na Now Playing strani).
-# Cist Perl, bez Lyrion-a. Blokovi drugih pluginova (AudioCD, Unified Music...) i bilo koji drugi kod u
-# custom.js se nikad ne diraju: menja se samo tekst izmedju nasih markera. (Isto kao u AudioCD pluginu.)
+# Block that Material's custom.js uses to load our script (VU meter on the Now Playing page).
+# Pure Perl, no Lyrion. Blocks of other plugins (AudioCD, Unified Music...) and any other code in
+# custom.js are never touched: only the text between our markers changes. (Same as in the AudioCD plugin.)
 
 use strict;
 use warnings;
@@ -11,7 +11,7 @@ use utf8;
 my $START = '// VUMeter start';
 my $END   = '// VUMeter end';
 
-# ?v= je verzija plugina (posle azuriranja browser ne uzima staru skriptu iz kesa) i sat (razvojna kopija)
+# ?v= is the plugin version (after an update the browser does not take the old script from its cache) and the hour (dev copy)
 sub block {
 	my ($version) = @_;
 	$version = '' unless defined $version && $version =~ /\A[0-9A-Za-z._-]+\z/;
@@ -26,9 +26,9 @@ $END
 END_BLOCK
 }
 
-# Uklanja samo nas blok (sa zavrsnim novim redom); bez bloka tekst ostaje isti.
-# Tolerise \r\n. Ostatak (start bez kraja): uklanja se marker i, ako odmah iza njega stoji
-# nasa funkcija, ona do prvog "})();"; kod iza se ne dira (ni blokovi drugih pluginova).
+# Removes only our block (with its trailing newline); without the block the text stays the same.
+# Tolerates \r\n. Leftover (start without end): the marker is removed and, if our function stands right
+# after it, that function up to the first "})();"; code after it is not touched (nor blocks of other plugins).
 sub remove_custom_js {
 	my ($text) = @_;
 
@@ -39,7 +39,7 @@ sub remove_custom_js {
 	return $text;
 }
 
-# Nas blok je na kraju teksta, tacno jednom (ponovljen poziv ne menja rezultat).
+# Our block is at the end of the text, exactly once (a repeated call does not change the result).
 sub merge_custom_js {
 	my ($text, $version) = @_;
 
@@ -48,24 +48,24 @@ sub merge_custom_js {
 	return $text . block($version);
 }
 
-# Upisuje nas blok u <prefs>/material-skin/custom.js (pravi folder ako treba); ne dira ostatak fajla.
-# Fajl se ne pise ako se tekst ne menja. Baca izuzetak pri gresci u I/O.
+# Writes our block into <prefs>/material-skin/custom.js (creates the folder if needed); does not touch the rest of the file.
+# The file is not written if the text does not change. Throws an exception on an I/O error.
 sub install {
 	my ($dir, $version) = @_;
 
 	return _rewrite("$dir/custom.js", sub { merge_custom_js($_[0], $version) }, 1);
 }
 
-# Uklanja nas blok iz custom.js (fajl koji ne postoji se ne pravi).
+# Removes our block from custom.js (a file that does not exist is not created).
 sub uninstall {
 	my ($dir) = @_;
 
 	return _rewrite("$dir/custom.js", \&remove_custom_js, 0);
 }
 
-# Samo ENOENT znaci "nema fajla"; svaka druga greska citanja baca izuzetak (postojeci fajl se nikad
-# ne prepisuje ako nije procitan). Upis je atomski: privremeni fajl u istom folderu, pa rename;
-# pri gresci se privremeni fajl brise, original ostaje.
+# Only ENOENT means "no file"; any other read error throws an exception (an existing file is never
+# overwritten if it was not read). The write is atomic: a temp file in the same folder, then rename;
+# on error the temp file is deleted, the original stays.
 sub _rewrite {
 	my ($file, $fn, $create) = @_;
 
