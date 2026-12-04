@@ -25,7 +25,7 @@ without seeking, peak/RMS are collected into POINTS buckets by track position (f
 status) and stored with the Waveform plugin's `waveform put`, so the next time the
 waveform is there at once. Local files and CDs are left to Waveform and AudioCD.
 
-Only the Python standard library (3.12+ for math.sumprod); numpy (python3-numpy) for the spectrum.
+Only the Python standard library (3.11+); numpy (python3-numpy) for the spectrum.
 """
 import argparse
 import array
@@ -33,6 +33,7 @@ import collections
 import json
 import math
 import mmap
+import operator
 import os
 import socketserver
 import struct
@@ -47,6 +48,14 @@ try:
     import numpy as np
 except ImportError:                # spectrum not available, the rest works
     np = None
+
+# math.sumprod is new in Python 3.12; Debian Bookworm, Raspberry Pi OS and piCorePlayer
+# ship 3.11 (fallback from Marin_Weigel on the forum)
+def _sumprod_py(p, q):
+    return sum(map(operator.mul, p, q))
+
+
+_sumprod = getattr(math, 'sumprod', None) or _sumprod_py
 
 VIS_SAMPLES = 16384          # VIS_BUF_SIZE in squeezelite output_vis.c
 VIS_BYTES = VIS_SAMPLES * 2
@@ -151,8 +160,8 @@ def levels(samples):
         return 0, 0, 0.0, 0.0, 0
     pl = max(max(L), -min(L))
     pr = max(max(R), -min(R)) if len(R) else pl
-    msl = math.sumprod(L, L) / n
-    msr = math.sumprod(R, R) / len(R) if len(R) else msl
+    msl = _sumprod(L, L) / n
+    msr = _sumprod(R, R) / len(R) if len(R) else msl
     return pl, pr, msl, msr, n
 
 

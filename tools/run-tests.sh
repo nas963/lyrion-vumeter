@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs tests/*.t against src/VUMeter (exposed as Plugins::VUMeter), and the vumeterd tests (Python 3.12+).
+# Runs tests/*.t against src/VUMeter (exposed as Plugins::VUMeter), and the vumeterd tests (Python 3.11+).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LIB="$(mktemp -d)"
@@ -15,9 +15,9 @@ if [ -d "$LMS" ] && ! perl -MDBD::SQLite -e1 2>/dev/null; then
 fi
 fail=0
 for t in "$ROOT"/tests/*.t; do echo "== $(basename "$t")"; perl "${INC[@]}" "$t" || fail=1; done
-if python3 -c 'import math, sys; sys.exit(0 if hasattr(math, "sumprod") else 1)' 2>/dev/null; then
+if python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
 	echo "== test_vumeterd.py"; python3 -W ignore "$ROOT/tests/test_vumeterd.py" || fail=1
 else
-	echo "== test_vumeterd.py skipped: needs Python 3.12+"
+	echo "== test_vumeterd.py skipped: needs Python 3.11+"
 fi
 exit $fail

@@ -17,7 +17,7 @@ While a streamed track plays from start to end, its waveform is recorded and sto
 ## How it works
 
 - **squeezelite -v.** Started with `-v`, squeezelite copies every sample it sends to the DAC into shared memory (`/dev/shm/squeezelite-<mac>`). The sound path is not changed: playback stays bit-perfect.
-- **vumeterd** (`system/vumeterd`, Python 3.12+, standard library only) reads that memory 30 times per second **without taking its lock**, so it can never delay the player's output thread. It serves the levels over HTTP on port 9095:
+- **vumeterd** (`system/vumeterd`, Python 3.11+, standard library only) reads that memory 30 times per second **without taking its lock**, so it can never delay the player's output thread. It serves the levels over HTTP on port 9095:
   - `GET /players`: the players it sees,
   - `GET /events?player=<mac>`: Server-Sent Events, one frame per tick (Material Skin),
   - `GET /levels?player=<mac>&since=<seq>`: frames since a sequence number (Cast plugin, polling).
@@ -48,7 +48,7 @@ JSON-RPC: `["vumeter", "config"]` returns `material`, `tv`, `ref`, `materialDela
 
 ## Install
 
-On Audio$OS nothing is needed. Elsewhere you need Linux with squeezelite on the same machine as LMS, and Python 3.12 or newer (`python3 --version`). python3-numpy is only needed for the spectrum analyzer.
+On Audio$OS nothing is needed. Elsewhere you need Linux with squeezelite on the same machine as LMS, and Python 3.11 or newer (`python3 --version`). python3-numpy is only needed for the spectrum analyzer.
 
 1. **squeezelite with `-v`.** Add `-v` to the squeezelite options. While something plays, `ls /dev/shm/` should show a file named `squeezelite-` followed by the player's MAC address.
 2. **The plugin.** In LMS, Settings > Plugins, add the repository `https://nas963.github.io/lyrion-vumeter/repo.xml`, enable **VU Meter** and restart LMS.

@@ -96,6 +96,19 @@ class TapTest(unittest.TestCase):
         self.assertAlmostEqual(math.sqrt(msl) / vu.FULL, 0.5, places=3)
         self.assertEqual(msr, 0)
 
+    def test_levels_without_math_sumprod(self):
+        # Python 3.11 has no math.sumprod: the fallback must give the same result
+        s = array.array('h', stereo(1000, lambda i: (i * 37) % 30000 - 15000, lambda i: (i * 11) % 2000))
+        want = vu.levels(s)
+        saved, vu._sumprod = vu._sumprod, vu._sumprod_py
+        try:
+            got = vu.levels(s)
+        finally:
+            vu._sumprod = saved
+        self.assertEqual(got[0:2], want[0:2])
+        self.assertAlmostEqual(got[2], want[2], delta=want[2] * 1e-9)
+        self.assertAlmostEqual(got[3], want[3], delta=want[3] * 1e-9)
+
     def test_dop_detected(self):
         dop = array.array('h', [((0x05 if i % 4 < 2 else 0xFA) << 8 | 0x69) - (65536 if i % 4 >= 2 else 0)
                                 for i in range(4000)])
