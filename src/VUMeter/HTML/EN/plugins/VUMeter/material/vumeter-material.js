@@ -177,6 +177,11 @@
                 meter.set({ style: cfg.material, ref: cfg.ref, delay: +cfg.materialDelay });
                 meterKey = key;
             }
+            // Material's colour can follow the cover ("From current cover"), so it changes with the track
+            var a = accent();
+            if (meter.o.accent != a) {
+                meter.set({ accent: a });
+            }
             connect(pid);
         } catch (e) {
             console.warn("VUMeter:", e);
