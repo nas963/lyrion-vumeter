@@ -152,5 +152,7 @@ like $src, qr{"vumeter", "config"}, 'script reads settings from LMS';
 like $src, qr{.np-page}, 'script follows the Material Now Playing page';
 like $src, qr{EventSource}, 'script receives levels from the service';
 unlike $src, qr{UnifiedMusic|unified|AudioCD}i, 'script does not touch other plugins';
+like $src, qr{function freeRoom}, 'meter under the text fits the room Material leaves (low screens)';
+like $src, qr{"spectrum" == style \|\| "scope" == style}, 'spectrum and scope get a strip, not the needle height';
 
 done_testing;

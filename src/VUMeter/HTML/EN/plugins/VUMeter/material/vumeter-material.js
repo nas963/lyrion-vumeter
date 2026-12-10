@@ -25,6 +25,9 @@
     var TICK_MS = 500;
     var CONFIG_MS = 5000;      // a look change in settings arrives within a few seconds, without reloading the page
     var PLAYERS_MS = 15000;
+    var WIDE_MARGIN = 28;      // .vu-wide top margin
+    var MIN_WIDE_MARGIN = 8;   // on low screens the margin shrinks before the meter does
+    var MIN_WIDE_H = 40;       // below this the meter is not worth showing under the text
 
     var cfg = null, cfgAt = 0, cfgBusy = false;
     var players = null, playersAt = 0, playersBusy = false;
@@ -115,6 +118,26 @@
         if (box && box.parentNode) { box.parentNode.removeChild(box); }
     }
 
+    // Height of the meter under the track text: needles need half a dial, the other styles a strip
+    function wideHeight(style, w) {
+        if ("bars" == style) { return 54; }
+        if ("spectrum" == style || "scope" == style) { return Math.min(110, Math.max(60, w * 0.18)); }
+        return w / 2 / 1.9;
+    }
+
+    // Room under the track text: the height Material gives the text area minus the text itself
+    // (the meter box is not counted, so the result does not depend on the current size of the meter)
+    function freeRoom(wide) {
+        var area = wide.parentNode.clientHeight;
+        var top = wide.getBoundingClientRect().top, bottom = top;
+        for (var i = 0; i < wide.children.length; i++) {
+            var c = wide.children[i];
+            if (c === box) { continue; }
+            bottom = Math.max(bottom, c.getBoundingClientRect().bottom);
+        }
+        return Math.floor(area - (bottom - top));
+    }
+
     function place() {
         var wide = document.querySelector(".np-landscape-track-info > div");
         var img = document.querySelector(".np-image");
@@ -126,10 +149,23 @@
             box.appendChild(canvas);
         }
         if (visible(wide)) {
+            var w = Math.min(560, Math.max(260, wide.parentNode.clientWidth * 0.8));
+            var h = Math.round(wideHeight(cfg.material, w));
+            // Low windows (e.g. a 1280x400 display): Material gives the track text a fixed height. A meter
+            // taller than the room left under the text makes that area scroll and the text jump, so the
+            // meter shrinks to the free room, and with too little room it is not shown at all.
+            var free = freeRoom(wide), m = WIDE_MARGIN;
+            if (free - m < h) { m = Math.max(MIN_WIDE_MARGIN, Math.min(m, free - h)); }
+            var room = free - m;
+            if (room < MIN_WIDE_H) { return false; }
+            if (h > room) {
+                // needles keep the shape of the dial (narrower); strips only get lower
+                if ("needles" == cfg.material) { w = Math.max(MIN_WIDE_H * 2 * 1.9, room * 2 * 1.9); }
+                h = room;
+            }
             if (box.parentNode !== wide) { wide.appendChild(box); }
             box.className = "vu-box vu-wide";
-            var w = Math.min(560, Math.max(260, wide.parentNode.clientWidth * 0.8));
-            box.style.cssText = "width:" + w + "px;height:" + Math.round(needles ? w / 2 / 1.9 : 54) + "px";
+            box.style.cssText = "width:" + Math.round(w) + "px;height:" + h + "px;margin-top:" + m + "px";
             return true;
         }
         if (visible(cover)) {
