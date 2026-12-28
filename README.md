@@ -23,7 +23,7 @@ While a streamed track plays from start to end, its waveform is recorded and sto
   - `GET /levels?player=<mac>&since=<seq>`: frames since a sequence number (Cast plugin, polling).
   It runs at the lowest CPU and I/O priority and uses about 2% of one core while a 44.1/48 kHz track plays.
   With `&mode=scope` or `&mode=spectrum` the frames also carry the scope picture or the spectrum (FFT with numpy); these are computed only while some screen asks for them.
-- **The plugin** has the settings and puts a small marked block into `<prefs>/material-skin/custom.js` that loads `/plugins/VUMeter/material/vumeter-material.js`. Blocks added by other plugins are left untouched.
+- **The plugin** has the settings and the script for Material Skin. Material 6.5.1 and newer loads the script from the plugin. For an older version the plugin adds a small marked block to `<prefs>/material-skin/custom.js`; the rest of that file is left untouched.
 - **Stream waveforms.** vumeterd follows each player's track in LMS. A streamed track (not a local file, not a CD) that plays from start to end without seeking is cut into 400 points (peak and RMS, like Waveform) and stored with `["waveform", "put", ...]`.
 
 On [Audio$OS](https://github.com/nas963/audioos) all of this is built in (`VU_METER=on`).

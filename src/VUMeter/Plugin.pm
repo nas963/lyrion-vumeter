@@ -60,9 +60,14 @@ sub initPlugin {
 	}
 
 	Slim::Control::Request::addDispatch([ 'vumeter', 'config' ], [ 0, 1, 0, \&_cli_config ]);
+	return;
+}
 
+# the meter on Material's Now Playing page
+sub postinitPlugin {
 	my $mdir = File::Spec->catdir(Slim::Utils::Prefs::dir(), 'material-skin');
-	eval { Plugins::VUMeter::MaterialBridge::install($mdir, version()); 1 } or $log->error("Material Skin block not installed: $@");
+	eval { Plugins::VUMeter::MaterialBridge::load($mdir, version()); 1 } or $log->error("Material Skin script not set up: $@");
+	return;
 }
 
 sub getDisplayName { 'PLUGIN_VUMETER' }

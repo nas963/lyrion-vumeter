@@ -155,4 +155,26 @@ unlike $src, qr{UnifiedMusic|unified|AudioCD}i, 'script does not touch other plu
 like $src, qr{function freeRoom}, 'meter under the text fits the room Material leaves (low screens)';
 like $src, qr{"spectrum" == style \|\| "scope" == style}, 'spectrum and scope get a strip, not the needle height';
 
+# Material 6.5.1 and newer loads the script itself; an older one through custom.js
+{
+	no warnings 'once';
+	my $dir = tempdir(CLEANUP => 1);
+	my $read = sub { open my $in, '<:raw', "$dir/custom.js" or return undef; local $/; return scalar <$in> };
+	my $load = Plugins::VUMeter::MaterialBridge->can('load');
+	$load->($dir);
+	ok !-e "$dir/custom.js", 'no Material: nothing is written';
+	*Plugins::MaterialSkin::Plugin::initPlugin = sub {};
+	$load->($dir);
+	like $read->(), qr{VUMeter start.*vumeter-material\.js}s, 'an older Material: the block in custom.js';
+	my @got;
+	*Plugins::MaterialSkin::Plugin::registerPluginJS = sub { push @got, @_ };
+	open my $out, '>>:raw', "$dir/custom.js" or die $!;
+	print $out "// mine\n";
+	close $out;
+	$load->($dir);
+	is scalar @got, 1, 'a new Material: registered once';
+	like $got[0], qr{\Aplugins/VUMeter/material/vumeter-material\.js\?v=[1-9]\d+\z}, 'with the time of the file';
+	is $read->(), "// mine\n", 'the old block is gone, the rest stays';
+}
+
 done_testing;
